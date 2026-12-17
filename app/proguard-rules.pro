@@ -1,5 +1,8 @@
--keep class org.apache.ftpserver.** { *; }
--keep interface org.apache.ftpserver.** { *; }
--keep class org.apache.mina.** { *; }
--keep class org.slf4j.** { *; }
+-keep class org.apache.ftpserver.FtpServerFactory { *; }
+-keep class org.apache.ftpserver.DataConnectionConfigurationFactory { *; }
+-keep class org.apache.ftpserver.listener.ListenerFactory { *; }
+-keep class org.apache.ftpserver.usermanager.PropertiesUserManagerFactory { *; }
+-keep class org.apache.ftpserver.usermanager.impl.BaseUser { *; }
+-keep class org.apache.ftpserver.usermanager.impl.WritePermission { *; }
+-keep class org.slf4j.impl.** { *; }
 -keepattributes Signature,InnerClasses,EnclosingMethod
