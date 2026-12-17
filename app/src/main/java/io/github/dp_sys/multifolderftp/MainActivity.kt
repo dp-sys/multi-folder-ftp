@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                 val baseName = name
                 while (existing.any { it.name.equals(name, ignoreCase = true) }) name = "$baseName ${suffix++}"
                 if (VirtualPathResolver.isValidSharedName(name)) {
-                    existing += SharedFolder.fromFilePath(name, directory.path, readOnly = true)
+                    existing += SharedFolder.fromFilePath(name, directory.path)
                 }
             }
             if (existing.isNotEmpty()) {

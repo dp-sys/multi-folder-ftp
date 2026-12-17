@@ -8,7 +8,7 @@ An open-source Android FTP server that exposes multiple shared folders as named 
 - The app checks for all-files access when it opens and guides you to Android settings if access is not enabled. The in-app browser does not launch Android's folder picker.
 - Give each shared folder a virtual top-level name; rename or stop sharing it without renaming or deleting the underlying storage folder.
 - Set each share to read/write or read-only.
-- On the first launch with all-files access enabled and no existing shares, adds mounted internal storage and removable storage as read-only shares. Existing folder setups are left unchanged.
+- On the first launch with all-files access enabled and no existing shares, adds mounted internal storage and removable storage as read/write shares. Existing folder setups are left unchanged.
 - Configure the FTP port (default `2121`), passive port range, username, and password (both default to `ftp`).
 - Optionally allow anonymous FTP logins using username `anonymous` and a blank password; this is disabled by default.
 - FTP settings can be expanded/collapsed; edits are remembered, and tapping **Start FTP server** validates and saves the settings before starting.
@@ -92,7 +92,7 @@ On every push to `main`, GitHub Actions checks that all signing secrets exist, d
 ## Connect
 
 1. Install the app. The default username and password are both `ftp`; change them before using the server on a network you do not fully trust. To allow passwordless access, enable **Allow anonymous login**; FTP clients connect as `anonymous` with a blank password.
-2. On Android 11+, approve **Allow access to manage all files** when prompted. On a first launch with no existing shares, mounted internal storage and removable storage are added as read-only shares. To add a specific folder, tap **Add folder** beside **Shared folders**, choose a mounted storage volume in the in-app browser, navigate to a directory, and choose **Share this folder**. The browser requires Android 11 or newer.
+2. On Android 11+, approve **Allow access to manage all files** when prompted. On a first launch with no existing shares, mounted internal storage and removable storage are added as read/write shares. To add a specific folder, tap **Add folder** beside **Shared folders**, choose a mounted storage volume in the in-app browser, navigate to a directory, and choose **Share this folder**. The browser requires Android 11 or newer.
 3. Choose the virtual name. Use **Read only** for any share that must not be modified.
 4. Settings are remembered as you edit them; **Save settings** remains available. Starting the server also validates and saves the current settings. Use one of the displayed interface addresses on the same Wi-Fi or the phone's hotspot.
 5. In a compatible FTP client or Windows File Explorer address bar, enter the displayed address, for example `ftp://192.168.1.23:2121`, then sign in using the configured FTP username and password. Use passive mode in clients that offer a connection-mode setting.
