@@ -235,6 +235,7 @@ class FtpServerService : Service() {
             .apply { if (copyIntent != null) addAction(R.drawable.ic_copy, "Copy address", copyIntent) }
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
             .build()
+            .apply { flags = flags or Notification.FLAG_NO_CLEAR }
     }
 
     private fun primaryFtpAddress(settings: FtpSettings): String? {
