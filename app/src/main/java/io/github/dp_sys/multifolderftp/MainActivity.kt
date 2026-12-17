@@ -239,15 +239,20 @@ class MainActivity : ComponentActivity() {
                 treeUri,
                 DocumentsContract.getTreeDocumentId(treeUri)
             )
-            contentResolver.query(
+            val cursor = contentResolver.query(
                 documentUri,
                 arrayOf(OpenableColumns.DISPLAY_NAME),
                 null,
                 null,
                 null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf(String::isNotBlank)
-            } ?: "Shared folder"
+            )
+            var name: String? = null
+            cursor?.use {
+                if (it.moveToFirst()) {
+                    name = it.getString(it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+                }
+            }
+            name?.takeIf { it.isNotBlank() } ?: "Shared folder"
         } catch (_: Exception) {
             "Shared folder"
         }

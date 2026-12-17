@@ -107,10 +107,10 @@ class FtpServerService : Service() {
         }
         userManager.save(user)
 
-        val dataConfiguration = DataConnectionConfigurationFactory().apply {
-            passivePorts = "${settings.passiveStart()}-${settings.passiveEnd()}"
-            activeEnabled = false
-        }.createDataConnectionConfiguration()
+        val dataConfigurationFactory = DataConnectionConfigurationFactory()
+        dataConfigurationFactory.setPassivePorts("${settings.passiveStart()}-${settings.passiveEnd()}")
+        dataConfigurationFactory.setActiveEnabled(false)
+        val dataConfiguration = dataConfigurationFactory.createDataConnectionConfiguration()
         val listener = ListenerFactory().apply {
             port = settings.port
             dataConnectionConfiguration = dataConfiguration
