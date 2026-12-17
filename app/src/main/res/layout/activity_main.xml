@@ -88,38 +88,40 @@
             android:layout_height="wrap_content"
             android:text="Save settings" />
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="Shared folders"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Shared folders"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/addFolderButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:text="Add folder" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/storageAccessText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Checking storage access…"
+            android:textSize="12sp" />
 
         <LinearLayout
             android:id="@+id/foldersContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
-
-        <Button
-            android:id="@+id/addFolderButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Browse all storage and add a folder" />
-
-        <Button
-            android:id="@+id/addSafFolderButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Pick folder with Android (SD card / SAF)" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="All-files access lets this FTP server read and write shared storage. Android still restricts some protected app folders."
-            android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent"
