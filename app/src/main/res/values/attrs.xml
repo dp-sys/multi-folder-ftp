@@ -1,0 +1,11 @@
+<resources>
+    <attr name="surfaceBackground" format="color" />
+    <attr name="surfaceCard" format="color" />
+    <attr name="surfaceField" format="color" />
+    <attr name="surfaceNotice" format="color" />
+    <attr name="textPrimary" format="color" />
+    <attr name="textSecondary" format="color" />
+    <attr name="accentColor" format="color" />
+    <attr name="accentSoft" format="color" />
+    <attr name="warningText" format="color" />
+</resources>

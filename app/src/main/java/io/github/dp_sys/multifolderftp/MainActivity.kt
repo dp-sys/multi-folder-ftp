@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var showAllAddressesButton: Button
     private lateinit var allAddressesText: TextView
     private lateinit var startStopButton: Button
+    private lateinit var themeToggleButton: ImageButton
     private lateinit var saveSettingsButton: Button
     private lateinit var addFolderButton: Button
     private lateinit var storageAccessText: TextView
@@ -58,6 +59,9 @@ class MainActivity : ComponentActivity() {
     private var storageBrowserDialog: AlertDialog? = null
     private var passwordVisible = false
 
+    private val isDarkTheme: Boolean
+        get() = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("dark_theme", false)
+
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             refreshStatus()
@@ -65,11 +69,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(if (isDarkTheme) R.style.AppTheme_Dark else R.style.AppTheme)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
         applySystemBarInsets()
         bindViews()
+        updateThemeToggle()
         loadSettingsIntoViews()
         refreshFolders()
         refreshNetworkAddresses()
@@ -79,6 +85,12 @@ class MainActivity : ComponentActivity() {
         addFolderButton.setOnClickListener { beginAddingFolder() }
         passwordVisibilityButton.setOnClickListener { togglePasswordVisibility() }
         showAllAddressesButton.setOnClickListener { toggleAllAddresses() }
+        themeToggleButton.setOnClickListener {
+            getSharedPreferences("appearance", MODE_PRIVATE).edit()
+                .putBoolean("dark_theme", !isDarkTheme)
+                .apply()
+            recreate()
+        }
         requestNotificationPermissionIfNeeded()
     }
 
@@ -115,6 +127,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bindViews() {
+        themeToggleButton = findViewById(R.id.themeToggleButton)
         portInput = findViewById(R.id.portInput)
         passivePortsInput = findViewById(R.id.passivePortsInput)
         usernameInput = findViewById(R.id.usernameInput)
@@ -130,6 +143,11 @@ class MainActivity : ComponentActivity() {
         addFolderButton = findViewById(R.id.addFolderButton)
         storageAccessText = findViewById(R.id.storageAccessText)
         foldersContainer = findViewById(R.id.foldersContainer)
+    }
+
+    private fun updateThemeToggle() {
+        themeToggleButton.setImageResource(if (isDarkTheme) R.drawable.ic_theme_sun else R.drawable.ic_theme_toggle)
+        themeToggleButton.contentDescription = getString(R.string.switch_theme)
     }
 
     private fun loadSettingsIntoViews() {

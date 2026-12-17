@@ -1,10 +1,37 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#1769AA</item>
+        <item name="android:colorAccent">@color/light_accent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#FFFFFF</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:statusBarColor">@color/light_surface_background</item>
+        <item name="android:navigationBarColor">@color/light_surface_background</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="surfaceBackground">@color/light_surface_background</item>
+        <item name="surfaceCard">@color/light_surface_card</item>
+        <item name="surfaceField">@color/light_surface_field</item>
+        <item name="surfaceNotice">@color/light_surface_notice</item>
+        <item name="textPrimary">@color/light_text_primary</item>
+        <item name="textSecondary">@color/light_text_secondary</item>
+        <item name="accentColor">@color/light_accent</item>
+        <item name="accentSoft">@color/light_accent_soft</item>
+        <item name="warningText">@color/light_warning_text</item>
+    </style>
+
+    <style name="AppTheme.Dark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/dark_accent</item>
+        <item name="android:statusBarColor">@color/dark_surface_background</item>
+        <item name="android:navigationBarColor">@color/dark_surface_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="surfaceBackground">@color/dark_surface_background</item>
+        <item name="surfaceCard">@color/dark_surface_card</item>
+        <item name="surfaceField">@color/dark_surface_field</item>
+        <item name="surfaceNotice">@color/dark_surface_notice</item>
+        <item name="textPrimary">@color/dark_text_primary</item>
+        <item name="textSecondary">@color/dark_text_secondary</item>
+        <item name="accentColor">@color/dark_accent</item>
+        <item name="accentSoft">@color/dark_accent_soft</item>
+        <item name="warningText">@color/dark_warning_text</item>
     </style>
 </resources>
