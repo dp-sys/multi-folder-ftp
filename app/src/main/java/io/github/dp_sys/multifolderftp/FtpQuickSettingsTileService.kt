@@ -36,8 +36,8 @@ class FtpQuickSettingsTileService : TileService() {
     }
 
     private fun updateTileState() {
-        val state = AppSettingsStore(this).loadState()
-        val active = state == FtpServerService.STATE_RUNNING || state == FtpServerService.STATE_STARTING
+        val serverState = AppSettingsStore(this).loadState()
+        val active = serverState == FtpServerService.STATE_RUNNING || serverState == FtpServerService.STATE_STARTING
         qsTile?.apply {
             state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label = getString(R.string.tile_label)

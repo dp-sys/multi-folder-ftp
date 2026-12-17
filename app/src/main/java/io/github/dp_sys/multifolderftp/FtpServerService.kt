@@ -13,8 +13,8 @@ import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
-import android.net.NetworkInterface
 import java.net.Inet6Address
+import java.net.NetworkInterface
 import androidx.core.app.NotificationCompat
 import org.apache.ftpserver.DataConnectionConfigurationFactory
 import org.apache.ftpserver.ConnectionConfigFactory
@@ -233,7 +233,7 @@ class FtpServerService : Service() {
             .setContentText(if (address == null && message == "Starting FTP server") message else address ?: "FTP server running")
             .setContentIntent(openIntent)
             .setOngoing(true)
-            .apply { if (copyIntent != null) addAction(android.R.drawable.ic_menu_copy, "Copy address", copyIntent) }
+            .apply { if (copyIntent != null) addAction(R.drawable.ic_copy, "Copy address", copyIntent) }
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
             .build()
     }
