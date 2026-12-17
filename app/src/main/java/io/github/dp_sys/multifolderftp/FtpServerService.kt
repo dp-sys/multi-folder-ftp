@@ -228,7 +228,7 @@ class FtpServerService : Service() {
             )
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(if (address == null && message == "Starting FTP server") message else address ?: "FTP server running")
             .setContentIntent(openIntent)
