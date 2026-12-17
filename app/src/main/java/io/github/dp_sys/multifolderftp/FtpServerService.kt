@@ -1,0 +1,230 @@
+package io.github.dp_sys.multifolderftp
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import org.apache.ftpserver.DataConnectionConfigurationFactory
+import org.apache.ftpserver.FtpServer
+import org.apache.ftpserver.FtpServerFactory
+import org.apache.ftpserver.listener.ListenerFactory
+import org.apache.ftpserver.usermanager.PropertiesUserManagerFactory
+import org.apache.ftpserver.usermanager.impl.BaseUser
+import org.apache.ftpserver.usermanager.impl.WritePermission
+import java.io.File
+import java.util.concurrent.Executors
+
+class FtpServerService : Service() {
+    @Volatile
+    private var server: FtpServer? = null
+    @Volatile
+    private var stopRequested = false
+    @Volatile
+    private var startRequested = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val executor = Executors.newSingleThreadExecutor()
+    private val settingsStore by lazy { AppSettingsStore(this) }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopRequested = true
+            executor.execute { stopServer() }
+            return START_NOT_STICKY
+        }
+
+        if (server != null || startRequested) return START_STICKY
+
+        stopRequested = false
+        startRequested = true
+        setState(STATE_STARTING)
+        startForegroundCompat(buildNotification("Starting FTP server"))
+        acquireWakeLock()
+        executor.execute { startServer() }
+        return START_STICKY
+    }
+
+    private fun startServer() {
+        try {
+            val settings = settingsStore.loadSettings()
+            settings.validate()?.let { throw IllegalArgumentException(it) }
+            val folders = settingsStore.loadFolders()
+            if (folders.isEmpty()) throw IllegalStateException("Add at least one shared folder before starting.")
+
+            val persistedUris = contentResolver.persistedUriPermissions
+                .filter { it.isReadPermission && it.isWritePermission }
+                .map { it.uri.toString() }
+                .toSet()
+            val missingGrant = folders.firstOrNull { it.treeUri !in persistedUris }
+            if (missingGrant != null) {
+                throw IllegalStateException("Storage access for '${missingGrant.name}' has expired. Remove and add it again.")
+            }
+
+            val ftpServer = createServer(settings, folders)
+            ftpServer.start()
+            if (stopRequested) {
+                ftpServer.stop()
+                return
+            }
+            server = ftpServer
+            settingsStore.setError(null)
+            setState(STATE_RUNNING)
+            notificationManager().notify(NOTIFICATION_ID, buildNotification("FTP server running on port ${settings.port}"))
+        } catch (error: Exception) {
+            Log.e(TAG, "FTP server failed to start", error)
+            settingsStore.setError(error.message ?: "FTP server could not start.")
+            setState(STATE_ERROR)
+            startRequested = false
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun createServer(settings: FtpSettings, folders: List<SharedFolder>): FtpServer {
+        val userFile = File(cacheDir, "ftp-users.properties")
+        if (userFile.exists() && !userFile.delete()) {
+            throw IllegalStateException("Could not clear the temporary FTP user database.")
+        }
+        val managerFactory = PropertiesUserManagerFactory().apply {
+            setFile(userFile)
+        }
+        val userManager = managerFactory.createUserManager()
+        val user = BaseUser().apply {
+            name = settings.username
+            password = settings.password
+            homeDirectory = "/"
+            authorities = listOf(WritePermission())
+        }
+        userManager.save(user)
+
+        val dataConfiguration = DataConnectionConfigurationFactory().apply {
+            passivePorts = "${settings.passiveStart()}-${settings.passiveEnd()}"
+            activeEnabled = false
+        }.createDataConnectionConfiguration()
+        val listener = ListenerFactory().apply {
+            port = settings.port
+            dataConnectionConfiguration = dataConfiguration
+        }.createListener()
+
+        return FtpServerFactory().apply {
+            setUserManager(userManager)
+            setFileSystem(SafFileSystemFactory(this@FtpServerService, folders))
+            addListener("default", listener)
+        }.createServer()
+    }
+
+    private fun stopServer() {
+        try {
+            server?.stop()
+            server = null
+        } catch (error: Exception) {
+            Log.e(TAG, "FTP server failed to stop cleanly", error)
+            settingsStore.setError(error.message ?: "FTP server failed to stop cleanly.")
+        } finally {
+            releaseWakeLock()
+            startRequested = false
+            setState(STATE_STOPPED)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun acquireWakeLock() {
+        val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:ftp-server").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        createNotificationChannel()
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, FtpServerService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openIntent = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(message)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(0, "Stop", stopIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "FTP server",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            notificationManager().createNotificationChannel(channel)
+        }
+    }
+
+    private fun notificationManager(): NotificationManager =
+        getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+    private fun setState(state: String) {
+        settingsStore.setState(state)
+        sendBroadcast(Intent(ACTION_STATUS_CHANGED).setPackage(packageName))
+    }
+
+    override fun onDestroy() {
+        try {
+            server?.stop()
+        } catch (error: Exception) {
+            Log.e(TAG, "FTP server shutdown failed", error)
+        }
+        server = null
+        releaseWakeLock()
+        executor.shutdownNow()
+        if (settingsStore.loadState() != STATE_ERROR) setState(STATE_STOPPED)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_STATUS_CHANGED = "io.github.dp_sys.multifolderftp.STATUS_CHANGED"
+        const val STATE_STOPPED = "stopped"
+        const val STATE_STARTING = "starting"
+        const val STATE_RUNNING = "running"
+        const val STATE_ERROR = "error"
+        const val ACTION_STOP = "io.github.dp_sys.multifolderftp.STOP"
+        private const val CHANNEL_ID = "ftp_server"
+        private const val NOTIFICATION_ID = 101
+        private const val TAG = "FtpServerService"
+    }
+}

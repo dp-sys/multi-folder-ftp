@@ -1,1 +1,100 @@
-# multi-folder-ftp
+# Multi Folder FTP
+
+An open-source Android FTP server that exposes multiple Storage Access Framework (SAF) folders as named directories in one FTP login. It uses Apache FtpServer and plain FTP only.
+
+## Features
+
+- Add folders from internal storage or an SD card through Android's folder picker. Persisted SAF read/write grants survive app restarts and app updates.
+- Give each shared folder a virtual top-level name; rename or stop sharing it without renaming or deleting the underlying storage folder.
+- Set each share to read/write or read-only.
+- Configure the FTP port (default `2121`), passive port range, username, and password.
+- Start/stop from the app or the persistent foreground-service notification. A partial wake lock is held while the server runs.
+- Displays non-loopback IP addresses for active network interfaces, including Wi-Fi and a phone hotspot.
+- Uses passive FTP, UTF-8 control/data listings, buffered transfers, SAF directory-listing caching, and supports FTP rename/delete operations when the selected document provider implements the corresponding SAF operations.
+- Release builds use R8 and resource shrinking.
+
+The virtual FTP root is `/`. For example, a folder shared as `Camera` appears at `/Camera`. Requests are normalized and rejected if they traverse above the virtual root or address a name that is not a configured share.
+
+## Build and test
+
+Requirements: Android Studio with Android SDK Platform 36 and JDK 17, or JDK 17 (the included Gradle wrapper downloads Gradle 8.13; the Android SDK is still required).
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+On macOS/Linux, run `bash ./gradlew :app:testDebugUnitTest`.
+
+The focused unit tests cover virtual path mapping, unknown shares, path traversal attempts, and Windows-safe share names.
+
+The release workflow also runs the unit tests and builds `:app:assembleRelease` with code shrinking and resource shrinking enabled. A release build intentionally fails if signing credentials are absent. For a local signed release, set these environment variables to the same values used in GitHub:
+
+```text
+ANDROID_KEYSTORE_PATH
+ANDROID_KEYSTORE_PASSWORD
+ANDROID_KEY_ALIAS
+ANDROID_KEY_PASSWORD
+```
+
+The app's `applicationId` is `io.github.dp_sys.multifolderftp`; do not change it. Android preserves app data, including saved settings and folder definitions, when an APK with this ID is updated using the same signing key.
+
+## One-time release signing setup
+
+Create one upload/release key and keep a secure backup of the keystore and passwords. Never commit the keystore. The same key must be used for every release APK; losing it prevents install-over updates for users of the existing APK.
+
+1. Install a JDK 17 and the GitHub CLI (`gh`), then authenticate for the `dp-sys/multi-folder-ftp` repository:
+
+   ```powershell
+   gh auth login
+   ```
+
+2. From a secure directory outside the repository, create the keystore. `keytool` prompts for the keystore password, certificate details, and key password. Record the alias and both passwords in a password manager. Use the same key password for each release:
+
+   ```powershell
+   keytool -genkeypair -v `
+     -keystore .\multifolderftp-release.jks `
+     -storetype JKS `
+     -alias multifolderftp `
+     -keyalg RSA `
+     -keysize 4096 `
+     -validity 10000
+   ```
+
+3. Base64-encode the keystore for the GitHub secret:
+
+   ```powershell
+   $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes(".\multifolderftp-release.jks"))
+   ```
+
+   Add it as a repository Actions secret:
+
+   ```powershell
+   gh secret set ANDROID_KEYSTORE_BASE64 --body $base64
+   ```
+
+4. In **GitHub → dp-sys/multi-folder-ftp → Settings → Secrets and variables → Actions**, choose **New repository secret** and add these three secrets:
+
+   | Secret name | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_PASSWORD` | Password entered for the keystore |
+   | `ANDROID_KEY_ALIAS` | `multifolderftp` |
+   | `ANDROID_KEY_PASSWORD` | Password entered for the key |
+
+5. Confirm all four secret names are present. Do not put secret values in workflow files, commits, or build logs.
+
+On every push to `main`, GitHub Actions checks that all signing secrets exist, decodes the original keystore, runs the path tests, builds the minified signed release APK with `versionCode = github.run_number`, and publishes it as a GitHub Release asset. A missing secret or invalid keystore fails the workflow instead of producing an unsigned APK. The temporary decoded key is removed after the job.
+
+## Connect
+
+1. Install the app and change the default username/password (`ftp` / `change-me`) in FTP settings.
+2. Add one or more folders and choose the virtual names. Use **Read only** for any share that must not be modified.
+3. Save settings, start the server, and use one of the displayed interface addresses on the same Wi-Fi or the phone's hotspot.
+4. In a compatible FTP client or Windows File Explorer address bar, enter the displayed address, for example `ftp://192.168.1.23:2121`, then sign in using the configured FTP username and password. Use passive mode in clients that offer a connection-mode setting.
+5. If connecting across a router rather than the same local network, forward the FTP control port and the entire configured passive range to the phone. Phone hotspot clients generally connect directly to the hotspot address shown by the app.
+
+## Security and storage notes
+
+- FTP is unencrypted: credentials and file contents travel in clear text. Use only on trusted private networks; do not expose this service directly to the public internet.
+- The app stores FTP settings and SAF tree URIs in private app preferences. The storage grant itself is managed by Android and is not reset by an app update.
+- The provider for an SD card or cloud-backed document tree must support the requested operation. Some SAF providers cannot seek within files, move documents, or rename/delete them; those operations will fail rather than escape the selected share.
+- Changes to sharing settings take effect after stopping and starting the FTP server.

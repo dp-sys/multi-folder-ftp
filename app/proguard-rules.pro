@@ -1,0 +1,5 @@
+-keep class org.apache.ftpserver.** { *; }
+-keep interface org.apache.ftpserver.** { *; }
+-keep class org.apache.mina.** { *; }
+-keep class org.slf4j.** { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod
