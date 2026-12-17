@@ -176,13 +176,13 @@ class MainActivity : ComponentActivity() {
                 .flatMap { network ->
                     network.inetAddresses.toList()
                         .filter { !it.isLoopbackAddress && !it.isAnyLocalAddress }
-                        .map { address ->
-                                val host = address.hostAddress
-                                val formatted = if (address is Inet6Address) {
-                                    "[${host.replace("%", "%25")}]"
-                                } else {
-                                    host
-                                }
+                        .mapNotNull { address ->
+                            val host = address.hostAddress ?: return@mapNotNull null
+                            val formatted = if (address is Inet6Address) {
+                                "[${host.replace("%", "%25")}]"
+                            } else {
+                                host
+                            }
                             formatted to network.displayName
                         }
                 }

@@ -138,9 +138,11 @@ class SafFileSystemFactory(
                 return Collections.unmodifiableList(folders.map { SafFtpFile("/${it.name}") })
             }
             val document = entry()?.uri ?: return null
-            return access?.children(document)?.map { child ->
+            val children = access?.children(document) ?: return null
+            val files: List<SafFtpFile> = children.map { child ->
                 SafFtpFile(if (virtualPath == "/") "/${child.name}" else "$virtualPath/${child.name}")
-            }?.let(Collections::unmodifiableList)
+            }
+            return Collections.unmodifiableList(files)
         }
 
         override fun createOutputStream(offset: Long): OutputStream {
