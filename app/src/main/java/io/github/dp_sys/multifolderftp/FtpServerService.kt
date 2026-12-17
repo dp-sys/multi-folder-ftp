@@ -111,6 +111,9 @@ class FtpServerService : Service() {
         if (userFile.exists() && !userFile.delete()) {
             throw IllegalStateException("Could not clear the temporary FTP user database.")
         }
+        if (!userFile.createNewFile()) {
+            throw IllegalStateException("Could not create the temporary FTP user database.")
+        }
         val managerFactory = PropertiesUserManagerFactory().apply {
             setFile(userFile)
         }
