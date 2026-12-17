@@ -4,6 +4,8 @@ Turn your Android phone into a simple FTP server and share selected storage fold
 
 [Download the latest official APK](https://github.com/dp-sys/multi-folder-ftp/releases/latest)
 
+<p align="center"><a href="https://github.com/dp-sys/multi-folder-ftp/releases/download/1.18/Multi.Folder.FTP.1.18.apk"><img src="img/download.webp" alt="Download Multi Folder FTP APK" width="70%"></a></p>
+
 ## Screenshots
 
 ### Light theme
