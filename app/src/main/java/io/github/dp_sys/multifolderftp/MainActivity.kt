@@ -40,7 +40,6 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.File
-import java.net.Inet6Address
 import java.net.NetworkInterface
 import java.util.Locale
 
@@ -448,11 +447,13 @@ class MainActivity : ComponentActivity() {
             return
         }
         val port = portInput.text?.toString()?.takeIf(String::isNotBlank) ?: "2121"
+        val username = usernameInput.text?.toString().orEmpty()
+        val anonymousEnabled = anonymousAccessCheckbox.isChecked
         val primary = PrimaryNetworkAddressSelector.select(addresses)
         ipAddressesText.text = if (primary == null) {
             "No usable IPv4 address found. Connect to Wi-Fi or enable the phone hotspot."
         } else {
-            "ftp://${formatAddressForUrl(primary.address)}:$port"
+            FtpAddressFormatter.format(primary.address, port, username, anonymousEnabled)
         }
         allAddressesText.text = addresses
             .sortedWith(
@@ -460,14 +461,9 @@ class MainActivity : ComponentActivity() {
                     .thenBy { it.address.hostAddress.orEmpty() }
             )
             .joinToString("\n") { candidate ->
-                "ftp://${formatAddressForUrl(candidate.address)}:$port  (${candidate.interfaceName})"
+                "${FtpAddressFormatter.format(candidate.address, port, username, anonymousEnabled)}  (${candidate.interfaceName})"
             }
         showAllAddressesButton.isEnabled = addresses.isNotEmpty()
-    }
-
-    private fun formatAddressForUrl(address: java.net.InetAddress): String {
-        val host = address.hostAddress.orEmpty()
-        return if (address is Inet6Address) "[${host.replace("%", "%25")}]" else host
     }
 
     private fun toggleAllAddresses() {

@@ -13,7 +13,6 @@ import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
-import java.net.Inet6Address
 import java.net.NetworkInterface
 import androidx.core.app.NotificationCompat
 import org.apache.ftpserver.DataConnectionConfigurationFactory
@@ -100,7 +99,7 @@ class FtpServerService : Service() {
             setState(STATE_RUNNING)
             notificationManager().notify(
                 NOTIFICATION_ID,
-                buildNotification(primaryFtpAddress(settings.port) ?: "FTP server running on port ${settings.port}")
+                buildNotification(primaryFtpAddress(settings) ?: "FTP server running on port ${settings.port}")
             )
         } catch (error: Exception) {
             Log.e(TAG, "FTP server failed to start", error)
@@ -238,7 +237,7 @@ class FtpServerService : Service() {
             .build()
     }
 
-    private fun primaryFtpAddress(port: Int): String? {
+    private fun primaryFtpAddress(settings: FtpSettings): String? {
         return try {
             val candidates = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
                 .filter { it.isUp }
@@ -248,8 +247,12 @@ class FtpServerService : Service() {
                         .map { NetworkAddressCandidate(network.name, it) }
                 }
             val address = PrimaryNetworkAddressSelector.select(candidates)?.address ?: return null
-            val host = address.hostAddress.orEmpty()
-            "ftp://${if (address is Inet6Address) "[${host.replace("%", "%25")}]" else host}:$port"
+            FtpAddressFormatter.format(
+                address,
+                settings.port.toString(),
+                settings.username,
+                settings.anonymousEnabled
+            )
         } catch (_: Exception) {
             null
         }
