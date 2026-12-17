@@ -17,6 +17,8 @@ import android.os.storage.StorageManager
 import android.provider.Settings
 import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        animateThemeTransitionInIfNeeded()
         applySystemBarInsets()
         bindViews()
         updateThemeToggle()
@@ -96,10 +99,18 @@ class MainActivity : ComponentActivity() {
         passwordVisibilityButton.setOnClickListener { togglePasswordVisibility() }
         showAllAddressesButton.setOnClickListener { toggleAllAddresses() }
         themeToggleButton.setOnClickListener {
-            getSharedPreferences("appearance", MODE_PRIVATE).edit()
-                .putBoolean("dark_theme", !isDarkTheme)
-                .apply()
-            recreate()
+            themeToggleButton.isEnabled = false
+            findViewById<View>(R.id.mainScrollView).animate()
+                .alpha(0f)
+                .setDuration(THEME_FADE_OUT_MILLIS)
+                .withEndAction {
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit()
+                        .putBoolean("dark_theme", !isDarkTheme)
+                        .putBoolean(KEY_THEME_TRANSITION_PENDING, true)
+                        .apply()
+                    recreate()
+                }
+                .start()
         }
         showQrButton.setOnClickListener { showAddressQrDialog() }
         val settingsHeader = findViewById<View>(R.id.ftpSettingsHeader)
@@ -111,12 +122,30 @@ class MainActivity : ComponentActivity() {
         settingsChevron.text = if (settingsExpanded) "−" else "+"
         settingsHeader.setOnClickListener {
             val expanded = settingsContent.visibility != View.VISIBLE
+            TransitionManager.beginDelayedTransition(
+                settingsHeader.parent as ViewGroup,
+                AutoTransition().apply { duration = SETTINGS_TRANSITION_MILLIS }
+            )
             settingsContent.visibility = if (expanded) View.VISIBLE else View.GONE
             settingsChevron.text = if (expanded) "−" else "+"
             settingsPreferences.edit().putBoolean("ftp_settings_expanded", expanded).apply()
         }
         attachAutoSaveListeners()
         requestNotificationPermissionIfNeeded()
+    }
+
+    private fun animateThemeTransitionInIfNeeded() {
+        val preferences = getSharedPreferences("appearance", MODE_PRIVATE)
+        if (!preferences.getBoolean(KEY_THEME_TRANSITION_PENDING, false)) return
+        preferences.edit().remove(KEY_THEME_TRANSITION_PENDING).apply()
+        val content = findViewById<View>(R.id.mainScrollView)
+        content.alpha = 0f
+        content.post {
+            content.animate()
+                .alpha(1f)
+                .setDuration(THEME_FADE_IN_MILLIS)
+                .start()
+        }
     }
 
     override fun onStart() {
@@ -910,6 +939,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 51
+        private const val KEY_THEME_TRANSITION_PENDING = "theme_transition_pending"
+        private const val THEME_FADE_OUT_MILLIS = 140L
+        private const val THEME_FADE_IN_MILLIS = 220L
+        private const val SETTINGS_TRANSITION_MILLIS = 220L
     }
 
     private data class StorageRoot(val label: String, val directory: File)
