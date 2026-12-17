@@ -46,6 +46,21 @@ class FtpServerService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_NOTIFICATION_DISMISSED) {
+            if (server != null || startRequested) {
+                val message = if (server == null) {
+                    "Starting FTP server"
+                } else {
+                    val settings = settingsStore.loadSettings()
+                    primaryFtpAddress(settings) ?: "FTP server running on port ${settings.port}"
+                }
+                startForegroundCompat(buildNotification(message))
+            } else {
+                stopSelf(startId)
+            }
+            return START_NOT_STICKY
+        }
+
         if (server != null || startRequested) return START_STICKY
 
         stopRequested = false
@@ -226,11 +241,18 @@ class FtpServerService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
+        val dismissedIntent = PendingIntent.getForegroundService(
+            this,
+            4,
+            Intent(this, FtpServerService::class.java).setAction(ACTION_NOTIFICATION_DISMISSED),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(if (address == null && message == "Starting FTP server") message else address ?: "FTP server running")
             .setContentIntent(openIntent)
+            .setDeleteIntent(dismissedIntent)
             .setOngoing(true)
             .apply { if (copyIntent != null) addAction(R.drawable.ic_copy, "Copy address", copyIntent) }
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
@@ -306,6 +328,7 @@ class FtpServerService : Service() {
         const val STATE_RUNNING = "running"
         const val STATE_ERROR = "error"
         const val ACTION_STOP = "io.github.dp_sys.multifolderftp.STOP"
+        private const val ACTION_NOTIFICATION_DISMISSED = "io.github.dp_sys.multifolderftp.NOTIFICATION_DISMISSED"
         private const val CHANNEL_ID = "ftp_server"
         private const val NOTIFICATION_ID = 101
         private const val TAG = "FtpServerService"
