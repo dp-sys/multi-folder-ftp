@@ -4,6 +4,30 @@ Turn your Android phone into a simple FTP server and share selected storage fold
 
 [Download the latest official APK](https://github.com/dp-sys/multi-folder-ftp/releases/latest)
 
+## Screenshots
+
+### Light theme
+
+| App | App | App |
+|---|---|---|
+| ![Light theme screenshot 1](img/L1.jpg) | ![Light theme screenshot 2](img/L2.jpg) | ![Light theme screenshot 3](img/L3.jpg) |
+
+#### Notifications
+
+![Running server notification](img/Notification.jpg)
+
+![MF-FTP Quick Settings tile](img/Notification_Tile.jpg)
+
+### In Windows File Explorer
+
+![FTP server in Windows File Explorer](img/winFileExplorer.png)
+
+### Dark theme
+
+| App | App | App |
+|---|---|---|
+| ![Dark theme screenshot 1](img/D1.jpg) | ![Dark theme screenshot 2](img/D2.jpg) | ![Dark theme screenshot 3](img/D3.jpg) |
+
 ## Requirements
 
 The app requires **Android 8.0 Oreo (API 26) or newer**. The release is a **universal APK**, not limited to one CPU architecture; the project doesn’t configure ABI-specific APK splits or filters in `app/build.gradle.kts`.
