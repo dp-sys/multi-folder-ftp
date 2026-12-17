@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -60,11 +61,26 @@ class FtpServerService : Service() {
             val folders = settingsStore.loadFolders()
             if (folders.isEmpty()) throw IllegalStateException("Add at least one shared folder before starting.")
 
+            if (folders.any { it.isFileSystemShare } &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !Environment.isExternalStorageManager())
+            ) {
+                throw IllegalStateException("Enable Android's all-files access to share folders browsed from device storage.")
+            }
+            val unavailableFolder = folders.firstOrNull { folder ->
+                folder.filePath?.let { path ->
+                    val directory = File(path)
+                    !directory.isDirectory || !directory.canRead()
+                } == true
+            }
+            if (unavailableFolder != null) {
+                throw IllegalStateException("Shared folder '${unavailableFolder.name}' is unavailable. Check that its storage is mounted.")
+            }
+
             val persistedUris = contentResolver.persistedUriPermissions
                 .filter { it.isReadPermission && it.isWritePermission }
                 .map { it.uri.toString() }
                 .toSet()
-            val missingGrant = folders.firstOrNull { it.treeUri !in persistedUris }
+            val missingGrant = folders.firstOrNull { !it.isFileSystemShare && it.treeUri !in persistedUris }
             if (missingGrant != null) {
                 throw IllegalStateException("Storage access for '${missingGrant.name}' has expired. Remove and add it again.")
             }

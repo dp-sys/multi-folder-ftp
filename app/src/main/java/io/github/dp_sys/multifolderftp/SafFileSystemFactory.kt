@@ -15,9 +15,11 @@ import org.apache.ftpserver.ftplet.FtpFile
 import org.apache.ftpserver.ftplet.User
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
@@ -26,7 +28,13 @@ class SafFileSystemFactory(
     private val folders: List<SharedFolder>
 ) : FileSystemFactory {
     private val resolver: ContentResolver = context.contentResolver
-    private val folderAccess = folders.associate { it.name to SafTreeAccess(resolver, it) }
+    private val foldersByName = folders.associateBy { it.name }
+    private val folderAccess = folders
+        .filterNot { it.isFileSystemShare }
+        .associate { it.name to SafTreeAccess(resolver, it) }
+    private val filePathResolvers = folders
+        .filter { it.isFileSystemShare }
+        .associate { it.name to FileSharePathResolver(requireNotNull(it.filePath)) }
     private val pathResolver = VirtualPathResolver(folders.map { it.name })
 
     override fun createFileSystemView(user: User): FileSystemView = SafFileSystemView()
@@ -34,13 +42,13 @@ class SafFileSystemFactory(
     private inner class SafFileSystemView : FileSystemView {
         private var workingDirectory = "/"
 
-        override fun getHomeDirectory(): FtpFile = SafFtpFile("/")
+        override fun getHomeDirectory(): FtpFile = createFtpFile("/")
 
-        override fun getWorkingDirectory(): FtpFile = SafFtpFile(workingDirectory)
+        override fun getWorkingDirectory(): FtpFile = createFtpFile(workingDirectory)
 
         override fun changeWorkingDirectory(dir: String): Boolean {
             val normalized = pathResolver.normalize(dir, workingDirectory) ?: return false
-            val target = SafFtpFile(normalized)
+            val target = createFtpFile(normalized)
             if (!target.doesExist() || !target.isDirectory) return false
             workingDirectory = normalized
             return true
@@ -48,12 +56,23 @@ class SafFileSystemFactory(
 
         override fun getFile(file: String): FtpFile {
             val normalized = pathResolver.normalize(file, workingDirectory) ?: return SafFtpFile("")
-            return SafFtpFile(normalized)
+            return createFtpFile(normalized)
         }
 
         override fun isRandomAccessible(): Boolean = true
 
         override fun dispose() = Unit
+    }
+
+    private fun createFtpFile(virtualPath: String): FtpFile {
+        if (virtualPath.isEmpty()) return SafFtpFile(virtualPath)
+        val segments = virtualPath.split('/').filter(String::isNotEmpty)
+        val shareName = segments.firstOrNull() ?: return SafFtpFile(virtualPath)
+        val folder = foldersByName[shareName]
+        val pathResolver = filePathResolvers[shareName]
+        if (folder == null || pathResolver == null) return SafFtpFile(virtualPath)
+        if (pathResolver.resolve(segments.drop(1)) == null) return SafFtpFile("")
+        return FileSystemFtpFile(virtualPath, folder, pathResolver)
     }
 
     private inner class SafFtpFile(private val virtualPath: String) : FtpFile {
@@ -132,15 +151,15 @@ class SafFileSystemFactory(
             return access!!.move(source, sourceParent, destinationParent, getName(), destination.getName())
         }
 
-        override fun listFiles(): List<SafFtpFile>? {
+        override fun listFiles(): List<FtpFile>? {
             if (!isDirectory() || !doesExist()) return null
             if (virtualRoot) {
-                return Collections.unmodifiableList(folders.map { SafFtpFile("/${it.name}") })
+                return Collections.unmodifiableList(folders.map { createFtpFile("/${it.name}") })
             }
             val document = entry()?.uri ?: return null
             val children = access?.children(document) ?: return null
-            val files: List<SafFtpFile> = children.map { child ->
-                SafFtpFile(if (virtualPath == "/") "/${child.name}" else "$virtualPath/${child.name}")
+            val files: List<FtpFile> = children.map { child ->
+                createFtpFile(if (virtualPath == "/") "/${child.name}" else "$virtualPath/${child.name}")
             }
             return Collections.unmodifiableList(files)
         }
@@ -190,6 +209,160 @@ class SafFileSystemFactory(
             } catch (error: Exception) {
                 descriptor.close()
                 throw IOException("The storage provider does not support resumed transfers.", error)
+            }
+        }
+    }
+
+    private inner class FileSystemFtpFile(
+        private val virtualPath: String,
+        private val folder: SharedFolder,
+        private val pathResolver: FileSharePathResolver
+    ) : FtpFile {
+        private val segments = virtualPath.split('/').filter(String::isNotEmpty)
+        private val relativeSegments = segments.drop(1)
+
+        private fun safeFile(): File? = pathResolver.resolve(relativeSegments)
+
+        private fun safeParent(): File? {
+            if (relativeSegments.isEmpty()) return null
+            return pathResolver.resolve(relativeSegments.dropLast(1))
+        }
+
+        override fun getAbsolutePath(): String = virtualPath
+
+        override fun getName(): String = segments.lastOrNull() ?: "/"
+
+        override fun isHidden(): Boolean = safeFile()?.isHidden == true
+
+        override fun isDirectory(): Boolean = safeFile()?.isDirectory == true
+
+        override fun isFile(): Boolean = safeFile()?.isFile == true
+
+        override fun doesExist(): Boolean = safeFile()?.exists() == true
+
+        override fun isReadable(): Boolean = safeFile()?.canRead() == true
+
+        override fun isWritable(): Boolean {
+            if (folder.readOnly || relativeSegments.isEmpty()) return false
+            val target = safeFile() ?: return false
+            val parent = safeParent() ?: return false
+            return parent.isDirectory && parent.canWrite() &&
+                (!target.exists() || (target.isFile && target.canWrite()))
+        }
+
+        override fun isRemovable(): Boolean {
+            val target = safeFile() ?: return false
+            return target != pathResolver.root && target.exists() && isWritable()
+        }
+
+        override fun getOwnerName(): String = ""
+
+        override fun getGroupName(): String = ""
+
+        override fun getLinkCount(): Int = 1
+
+        override fun getLastModified(): Long = safeFile()?.lastModified() ?: 0L
+
+        override fun setLastModified(time: Long): Boolean {
+            if (!isWritable()) return false
+            return safeFile()?.takeIf { it.exists() }?.setLastModified(time) == true
+        }
+
+        override fun getSize(): Long = safeFile()?.takeIf { it.isFile }?.length() ?: 0L
+
+        override fun getPhysicalFile(): Any = safeFile() ?: virtualPath
+
+        override fun mkdir(): Boolean {
+            if (!isWritable()) return false
+            return safeFile()?.mkdir() == true
+        }
+
+        override fun delete(): Boolean {
+            if (!isRemovable()) return false
+            return safeFile()?.delete() == true
+        }
+
+        override fun move(destination: FtpFile): Boolean {
+            if (destination !is FileSystemFtpFile ||
+                folder.name != destination.folder.name ||
+                !isRemovable() ||
+                !destination.isWritable() ||
+                destination.doesExist()
+            ) {
+                return false
+            }
+            val sourceFile = safeFile() ?: return false
+            val destinationFile = destination.safeFile() ?: return false
+            return sourceFile.renameTo(destinationFile)
+        }
+
+        override fun listFiles(): List<FtpFile>? {
+            if (!isDirectory() || !isReadable()) return null
+            return try {
+                val children = safeFile()?.listFiles() ?: return null
+                val files = children.mapNotNull { child ->
+                    val childPath = "$virtualPath/${child.name}"
+                    val childSegments = relativeSegments + child.name
+                    if (pathResolver.resolve(childSegments) == null) null else createFtpFile(childPath)
+                }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                Collections.unmodifiableList(files)
+            } catch (error: SecurityException) {
+                Log.e(TAG, "Unable to list shared folder $virtualPath", error)
+                null
+            }
+        }
+
+        override fun createOutputStream(offset: Long): OutputStream {
+            if (offset < 0) throw IOException("The upload offset cannot be negative.")
+            if (!isWritable()) throw IOException("The target is read-only or its parent is unavailable.")
+            val target = safeFile() ?: throw IOException("The target is outside the shared folder.")
+            if (offset > 0 && (!target.isFile || offset > target.length())) {
+                throw IOException("Cannot resume an upload at the requested offset.")
+            }
+            try {
+                val randomFile = RandomAccessFile(target, "rw")
+                if (offset == 0L) randomFile.setLength(0)
+                randomFile.seek(offset)
+                val stream = object : OutputStream() {
+                    override fun write(value: Int) = randomFile.write(value)
+
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) =
+                        randomFile.write(buffer, offset, length)
+
+                    override fun close() = randomFile.close()
+                }
+                return BufferedOutputStream(stream, TRANSFER_BUFFER_SIZE)
+            } catch (error: IOException) {
+                throw error
+            } catch (error: SecurityException) {
+                throw IOException("Android denied write access to the shared folder.", error)
+            }
+        }
+
+        override fun createInputStream(offset: Long): InputStream {
+            if (offset < 0) throw IOException("The download offset cannot be negative.")
+            if (!isFile() || !isReadable()) throw IOException("The target is not a readable file.")
+            val target = safeFile() ?: throw IOException("The target is outside the shared folder.")
+            try {
+                val randomFile = RandomAccessFile(target, "r")
+                if (offset > randomFile.length()) {
+                    randomFile.close()
+                    throw IOException("The download offset is beyond the end of the file.")
+                }
+                randomFile.seek(offset)
+                val stream = object : InputStream() {
+                    override fun read(): Int = randomFile.read()
+
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                        randomFile.read(buffer, offset, length)
+
+                    override fun close() = randomFile.close()
+                }
+                return BufferedInputStream(stream, TRANSFER_BUFFER_SIZE)
+            } catch (error: IOException) {
+                throw error
+            } catch (error: SecurityException) {
+                throw IOException("Android denied read access to the shared folder.", error)
             }
         }
     }

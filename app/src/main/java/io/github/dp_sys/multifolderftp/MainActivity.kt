@@ -10,8 +10,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -23,6 +26,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.net.Inet6Address
 import java.net.NetworkInterface
 
@@ -37,7 +41,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var startStopButton: Button
     private lateinit var saveSettingsButton: Button
     private lateinit var addFolderButton: Button
+    private lateinit var addSafFolderButton: Button
     private lateinit var foldersContainer: LinearLayout
+    private var waitingForAllFilesAccess = false
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) addSelectedFolder(uri)
@@ -59,7 +65,8 @@ class MainActivity : ComponentActivity() {
         refreshStatus()
         startStopButton.setOnClickListener { toggleServer() }
         saveSettingsButton.setOnClickListener { saveSettings(showConfirmation = true) }
-        addFolderButton.setOnClickListener { folderPicker.launch(null) }
+        addFolderButton.setOnClickListener { beginAllStorageFolderPicker() }
+        addSafFolderButton.setOnClickListener { folderPicker.launch(null) }
         requestNotificationPermissionIfNeeded()
     }
 
@@ -81,6 +88,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (waitingForAllFilesAccess) {
+            waitingForAllFilesAccess = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+                showStorageVolumePicker()
+            } else {
+                Toast.makeText(this, "All-files access was not enabled. Use the Android folder picker for a specific folder.", Toast.LENGTH_LONG).show()
+            }
+        }
         refreshNetworkAddresses()
         refreshStatus()
     }
@@ -95,6 +110,7 @@ class MainActivity : ComponentActivity() {
         startStopButton = findViewById(R.id.startStopButton)
         saveSettingsButton = findViewById(R.id.saveSettingsButton)
         addFolderButton = findViewById(R.id.addFolderButton)
+        addSafFolderButton = findViewById(R.id.addSafFolderButton)
         foldersContainer = findViewById(R.id.foldersContainer)
     }
 
@@ -157,6 +173,7 @@ class MainActivity : ComponentActivity() {
         passwordInput.isEnabled = editable
         saveSettingsButton.isEnabled = editable
         addFolderButton.isEnabled = editable
+        addSafFolderButton.isEnabled = editable
         for (index in 0 until foldersContainer.childCount) {
             setEnabledRecursively(foldersContainer.getChildAt(index), editable)
         }
@@ -198,6 +215,155 @@ class MainActivity : ComponentActivity() {
         } else {
             addresses.joinToString("\n") { (address, interfaceName) ->
                 "ftp://$address:$port  ($interfaceName)"
+            }
+        }
+    }
+
+    private fun beginAllStorageFolderPicker() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            Toast.makeText(this, "Android's all-files access is available on Android 11 and newer. Use the Android folder picker here.", Toast.LENGTH_LONG).show()
+            folderPicker.launch(null)
+            return
+        }
+        if (Environment.isExternalStorageManager()) {
+            showStorageVolumePicker()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Allow access to all shared storage?")
+            .setMessage(
+                "Android's file-manager access lets this app browse shared internal storage, SD cards, and USB storage. " +
+                    "The FTP login can read and write the folders you choose to share. Android still blocks protected app-data folders."
+            )
+            .setPositiveButton("Open access settings") { _, _ ->
+                waitingForAllFilesAccess = true
+                val appSettings = Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                try {
+                    startActivity(appSettings)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        waitingForAllFilesAccess = false
+                        Toast.makeText(this, "Android storage access settings are unavailable on this device.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNeutralButton("Use Android folder picker") { _, _ -> folderPicker.launch(null) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showStorageVolumePicker() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !Environment.isExternalStorageManager()) {
+            Toast.makeText(this, "Enable all-files access before browsing storage.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val roots = try {
+            val storageManager = getSystemService(StorageManager::class.java)
+            storageManager.storageVolumes.mapNotNull { volume ->
+                if (volume.state != Environment.MEDIA_MOUNTED) return@mapNotNull null
+                val directory = volume.directory?.canonicalFile ?: return@mapNotNull null
+                if (!directory.isDirectory || !directory.canRead()) return@mapNotNull null
+                StorageRoot(volume.getDescription(this).toString(), directory)
+            }.distinctBy { it.directory.path }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not list storage volumes: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (roots.isEmpty()) {
+            Toast.makeText(this, "No mounted shared-storage volumes were found.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Choose storage")
+            .setItems(roots.map { "${it.label}\n${it.directory.path}" }.toTypedArray()) { _, which ->
+                showDirectoryPicker(roots[which], roots[which].directory)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showDirectoryPicker(root: StorageRoot, current: File) {
+        val rootDirectory: File
+        val currentDirectory: File
+        val entries: List<File>
+        try {
+            rootDirectory = root.directory.canonicalFile
+            currentDirectory = current.canonicalFile
+            if (!currentDirectory.toPath().startsWith(rootDirectory.toPath())) {
+                Toast.makeText(this, "That folder is outside the selected storage volume.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val childDirectories = currentDirectory.listFiles()
+                ?.filter { child ->
+                    child.isDirectory && child.canRead() &&
+                        child.canonicalFile.toPath().startsWith(rootDirectory.toPath())
+                }
+                ?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                .orEmpty()
+            entries = buildList {
+                if (currentDirectory != rootDirectory) add(currentDirectory.parentFile ?: rootDirectory)
+                addAll(childDirectories)
+            }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not browse this folder: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val labels = entries.map { directory ->
+            if (directory == currentDirectory.parentFile) "[..]"
+            else "[+] ${directory.name}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("${root.label}\n${currentDirectory.path}")
+            .setItems(labels) { _, which ->
+                showDirectoryPicker(root, entries[which])
+            }
+            .setPositiveButton("Share this folder") { _, _ ->
+                addFileSystemFolder(currentDirectory)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun addFileSystemFolder(directory: File) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !Environment.isExternalStorageManager()) {
+            Toast.makeText(this, "All-files access is required to share a directly browsed folder.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val canonical = try {
+            directory.canonicalFile
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not access this folder: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!canonical.isDirectory || !canonical.canRead()) {
+            Toast.makeText(this, "This folder is unavailable or cannot be read.", Toast.LENGTH_LONG).show()
+            return
+        }
+        showFolderNameDialog(
+            title = "Share folder as",
+            initialValue = canonical.name.ifBlank { "Shared storage" }
+        ) { name ->
+            val folders = settingsStore.loadFolders()
+            when {
+                !VirtualPathResolver.isValidSharedName(name) -> {
+                    Toast.makeText(this, "Use a folder name without path separators or Windows-reserved names and characters.", Toast.LENGTH_LONG).show()
+                    false
+                }
+                folders.any { it.name.equals(name, ignoreCase = true) } -> {
+                    Toast.makeText(this, "A shared folder with that name already exists.", Toast.LENGTH_LONG).show()
+                    false
+                }
+                else -> {
+                    settingsStore.saveFolders(folders + SharedFolder.fromFilePath(name, canonical.path))
+                    refreshFolders()
+                    true
+                }
             }
         }
     }
@@ -288,7 +454,7 @@ class MainActivity : ComponentActivity() {
                 textSize = 17f
             }
             val source = TextView(this).apply {
-                text = folder.treeUri
+                text = folder.displayLocation
                 textSize = 11f
             }
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -368,4 +534,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val REQUEST_NOTIFICATIONS = 51
     }
+
+    private data class StorageRoot(val label: String, val directory: File)
 }

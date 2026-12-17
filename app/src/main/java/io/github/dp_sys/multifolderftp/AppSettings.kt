@@ -56,7 +56,8 @@ class AppSettingsStore(context: Context) {
             SharedFolder(
                 name = item.getString("name"),
                 treeUri = item.getString("treeUri"),
-                readOnly = item.optBoolean("readOnly", false)
+                readOnly = item.optBoolean("readOnly", false),
+                filePath = item.optString("filePath", "").takeIf(String::isNotBlank)
             )
         }
     }
@@ -69,6 +70,7 @@ class AppSettingsStore(context: Context) {
                     .put("name", folder.name)
                     .put("treeUri", folder.treeUri)
                     .put("readOnly", folder.readOnly)
+                    .put("filePath", folder.filePath)
             )
         }
         preferences.edit().putString("shared_folders", array.toString()).apply()

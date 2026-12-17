@@ -4,7 +4,8 @@ An open-source Android FTP server that exposes multiple Storage Access Framework
 
 ## Features
 
-- Add folders from internal storage or an SD card through Android's folder picker. Persisted SAF read/write grants survive app restarts and app updates.
+- On Android 11 and newer, grant Android's **Manage all files** special access and browse mounted shared-storage volumes (internal storage, SD cards, and USB storage) to add directories directly. The selected directories become the only paths exposed through FTP.
+- Keep using Android's Storage Access Framework picker when all-files access is unavailable, when running Android 8-10, or when an SD-card/document provider needs an explicit tree grant. Persisted SAF read/write grants survive app restarts and app updates.
 - Give each shared folder a virtual top-level name; rename or stop sharing it without renaming or deleting the underlying storage folder.
 - Set each share to read/write or read-only.
 - Configure the FTP port (default `2121`), passive port range, username, and password.
@@ -25,7 +26,7 @@ Requirements: Android Studio with Android SDK Platform 36 and JDK 17, or JDK 17 
 
 On macOS/Linux, run `bash ./gradlew :app:testDebugUnitTest`.
 
-The focused unit tests cover virtual path mapping, unknown shares, path traversal attempts, and Windows-safe share names.
+The focused unit tests cover virtual path mapping, unknown shares, path traversal attempts, Windows-safe share names, and blocking filesystem paths or symlinks that escape a selected share.
 
 The release workflow also runs the unit tests and builds `:app:assembleRelease` with code shrinking and resource shrinking enabled. A release build intentionally fails if signing credentials are absent. For a local signed release, set these environment variables to the same values used in GitHub:
 
@@ -87,14 +88,16 @@ On every push to `main`, GitHub Actions checks that all signing secrets exist, d
 ## Connect
 
 1. Install the app and change the default username/password (`ftp` / `change-me`) in FTP settings.
-2. Add one or more folders and choose the virtual names. Use **Read only** for any share that must not be modified.
-3. Save settings, start the server, and use one of the displayed interface addresses on the same Wi-Fi or the phone's hotspot.
-4. In a compatible FTP client or Windows File Explorer address bar, enter the displayed address, for example `ftp://192.168.1.23:2121`, then sign in using the configured FTP username and password. Use passive mode in clients that offer a connection-mode setting.
-5. If connecting across a router rather than the same local network, forward the FTP control port and the entire configured passive range to the phone. Phone hotspot clients generally connect directly to the hotspot address shown by the app.
+2. Tap **Browse all storage and add a folder**. On Android 11+, approve **Allow access to manage all files** in Android settings, return to the app, choose a mounted storage volume, browse to a directory, and choose **Share this folder**. Use **Pick folder with Android (SD card / SAF)** if you prefer the system folder picker.
+3. Choose the virtual name. Use **Read only** for any share that must not be modified.
+4. Save settings, start the server, and use one of the displayed interface addresses on the same Wi-Fi or the phone's hotspot.
+5. In a compatible FTP client or Windows File Explorer address bar, enter the displayed address, for example `ftp://192.168.1.23:2121`, then sign in using the configured FTP username and password. Use passive mode in clients that offer a connection-mode setting.
+6. If connecting across a router rather than the same local network, forward the FTP control port and the entire configured passive range to the phone. Phone hotspot clients generally connect directly to the hotspot address shown by the app.
 
 ## Security and storage notes
 
 - FTP is unencrypted: credentials and file contents travel in clear text. Use only on trusted private networks; do not expose this service directly to the public internet.
-- The app stores FTP settings and SAF tree URIs in private app preferences. The storage grant itself is managed by Android and is not reset by an app update.
+- **Manage all files** is a powerful Android special access. It allows the app to browse shared storage volumes; FTP users can only access the folders explicitly added to the virtual FTP root. Android still blocks protected app-data directories such as `/Android/data`. Google Play restricts this permission to qualifying core use cases, such as file managers; obtain it from Android Settings when installing outside Google Play.
+- The app stores FTP settings, selected folder paths, and SAF tree URIs in private app preferences. Android's all-files access and persisted SAF grants are managed separately and normally survive an app update.
 - The provider for an SD card or cloud-backed document tree must support the requested operation. Some SAF providers cannot seek within files, move documents, or rename/delete them; those operations will fail rather than escape the selected share.
 - Changes to sharing settings take effect after stopping and starting the FTP server.

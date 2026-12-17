@@ -106,7 +106,20 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Add shared folder" />
+            android:text="Browse all storage and add a folder" />
+
+        <Button
+            android:id="@+id/addSafFolderButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Pick folder with Android (SD card / SAF)" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="All-files access lets this FTP server read and write shared storage. Android still restricts some protected app folders."
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent"
