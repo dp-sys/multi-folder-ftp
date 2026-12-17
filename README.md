@@ -8,7 +8,8 @@ An open-source Android FTP server that exposes multiple shared folders as named 
 - The app checks for all-files access when it opens and guides you to Android settings if access is not enabled. The in-app browser does not launch Android's folder picker.
 - Give each shared folder a virtual top-level name; rename or stop sharing it without renaming or deleting the underlying storage folder.
 - Set each share to read/write or read-only.
-- Configure the FTP port (default `2121`), passive port range, username, and password.
+- Configure the FTP port (default `2121`), passive port range, username, and password (both default to `ftp`).
+- Optionally allow anonymous FTP logins using username `anonymous` and a blank password; this is disabled by default.
 - Start/stop from the app or the persistent foreground-service notification. A partial wake lock is held while the server runs.
 - Displays non-loopback IP addresses for active network interfaces, including Wi-Fi and a phone hotspot.
 - Uses passive FTP, UTF-8 control/data listings, buffered transfers, SAF directory-listing caching, and supports FTP rename/delete operations when the selected document provider implements the corresponding SAF operations.
@@ -87,7 +88,7 @@ On every push to `main`, GitHub Actions checks that all signing secrets exist, d
 
 ## Connect
 
-1. Install the app and change the default username/password (`ftp` / `change-me`) in FTP settings.
+1. Install the app. The default username and password are both `ftp`; change them before using the server on a network you do not fully trust. To allow passwordless access, enable **Allow anonymous login**; FTP clients connect as `anonymous` with a blank password.
 2. On Android 11+, approve **Allow access to manage all files** when prompted. Tap **Add folder** beside **Shared folders**, choose a mounted storage volume in the in-app browser, navigate to a directory, and choose **Share this folder**. The browser requires Android 11 or newer.
 3. Choose the virtual name. Use **Read only** for any share that must not be modified.
 4. Save settings, start the server, and use one of the displayed interface addresses on the same Wi-Fi or the phone's hotspot.
@@ -97,6 +98,7 @@ On every push to `main`, GitHub Actions checks that all signing secrets exist, d
 ## Security and storage notes
 
 - FTP is unencrypted: credentials and file contents travel in clear text. Use only on trusted private networks; do not expose this service directly to the public internet.
+- Anonymous FTP access is disabled by default. When enabled, anyone who can reach the server can log in as `anonymous` with a blank password and modify shares unless they are marked read-only.
 - **Manage all files** is a powerful Android special access. It allows the app to browse shared storage volumes; FTP users can only access the folders explicitly added to the virtual FTP root. Android still blocks protected app-data directories such as `/Android/data`. Google Play restricts this permission to qualifying core use cases, such as file managers; obtain it from Android Settings when installing outside Google Play.
 - The app stores FTP settings, selected folder paths, and SAF tree URIs in private app preferences. Android's all-files access and persisted SAF grants are managed separately and normally survive an app update.
 - Previously saved SAF folder shares remain available, but new folders are added with the in-app browser and all-files access. Android still restricts protected locations such as `/Android/data`.

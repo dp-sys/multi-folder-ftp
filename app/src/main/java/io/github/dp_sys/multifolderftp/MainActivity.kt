@@ -13,17 +13,23 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.Settings
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ListView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import java.net.Inet6Address
 import java.net.NetworkInterface
@@ -34,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var passivePortsInput: EditText
     private lateinit var usernameInput: EditText
     private lateinit var passwordInput: EditText
+    private lateinit var passwordVisibilityButton: ImageButton
+    private lateinit var anonymousAccessCheckbox: CheckBox
     private lateinit var statusText: TextView
     private lateinit var ipAddressesText: TextView
     private lateinit var startStopButton: Button
@@ -45,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private var checkStorageAccessOnResume = false
     private var storageAccessPromptShown = false
     private var storageBrowserDialog: AlertDialog? = null
+    private var passwordVisible = false
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -54,7 +63,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        applySystemBarInsets()
         bindViews()
         loadSettingsIntoViews()
         refreshFolders()
@@ -63,6 +74,7 @@ class MainActivity : ComponentActivity() {
         startStopButton.setOnClickListener { toggleServer() }
         saveSettingsButton.setOnClickListener { saveSettings(showConfirmation = true) }
         addFolderButton.setOnClickListener { beginAddingFolder() }
+        passwordVisibilityButton.setOnClickListener { togglePasswordVisibility() }
         requestNotificationPermissionIfNeeded()
     }
 
@@ -103,6 +115,8 @@ class MainActivity : ComponentActivity() {
         passivePortsInput = findViewById(R.id.passivePortsInput)
         usernameInput = findViewById(R.id.usernameInput)
         passwordInput = findViewById(R.id.passwordInput)
+        passwordVisibilityButton = findViewById(R.id.passwordVisibilityButton)
+        anonymousAccessCheckbox = findViewById(R.id.anonymousAccessCheckbox)
         statusText = findViewById(R.id.statusText)
         ipAddressesText = findViewById(R.id.ipAddressesText)
         startStopButton = findViewById(R.id.startStopButton)
@@ -118,6 +132,7 @@ class MainActivity : ComponentActivity() {
         passivePortsInput.setText(settings.passivePorts)
         usernameInput.setText(settings.username)
         passwordInput.setText(settings.password)
+        anonymousAccessCheckbox.isChecked = settings.anonymousEnabled
     }
 
     private fun saveSettings(showConfirmation: Boolean): Boolean {
@@ -125,7 +140,8 @@ class MainActivity : ComponentActivity() {
             port = portInput.text.toString().toIntOrNull() ?: -1,
             passivePorts = passivePortsInput.text.toString().trim(),
             username = usernameInput.text.toString(),
-            password = passwordInput.text.toString()
+            password = passwordInput.text.toString(),
+            anonymousEnabled = anonymousAccessCheckbox.isChecked
         )
         val error = settings.validate()
         if (error != null) {
@@ -169,6 +185,8 @@ class MainActivity : ComponentActivity() {
         passivePortsInput.isEnabled = editable
         usernameInput.isEnabled = editable
         passwordInput.isEnabled = editable
+        passwordVisibilityButton.isEnabled = editable
+        anonymousAccessCheckbox.isEnabled = editable
         saveSettingsButton.isEnabled = editable
         addFolderButton.isEnabled = editable
         for (index in 0 until foldersContainer.childCount) {
@@ -214,6 +232,41 @@ class MainActivity : ComponentActivity() {
                 "ftp://$address:$port  ($interfaceName)"
             }
         }
+    }
+
+    private fun applySystemBarInsets() {
+        val content = findViewById<View>(R.id.mainScrollView)
+        val initialLeft = content.paddingLeft
+        val initialTop = content.paddingTop
+        val initialRight = content.paddingRight
+        val initialBottom = content.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(
+                initialLeft + systemBars.left,
+                initialTop + systemBars.top,
+                initialRight + systemBars.right,
+                initialBottom + systemBars.bottom
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(content)
+    }
+
+    private fun togglePasswordVisibility() {
+        passwordVisible = !passwordVisible
+        passwordInput.transformationMethod = if (passwordVisible) {
+            HideReturnsTransformationMethod.getInstance()
+        } else {
+            PasswordTransformationMethod.getInstance()
+        }
+        passwordInput.setSelection(passwordInput.text.length)
+        passwordVisibilityButton.setImageResource(
+            if (passwordVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+        )
+        passwordVisibilityButton.contentDescription = getString(
+            if (passwordVisible) R.string.hide_password else R.string.show_password
+        )
     }
 
     private fun beginAddingFolder() {
@@ -319,13 +372,24 @@ class MainActivity : ComponentActivity() {
         }
         val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val listView = ListView(this)
-        val volumesButton = Button(this).apply { text = "Storage" }
+        val volumesButton = Button(this).apply {
+            text = "Storage"
+            textSize = 12f
+            minHeight = dp(36)
+            setPadding(dp(6), 0, dp(6), 0)
+        }
         val upButton = Button(this).apply {
             text = "Up one folder"
+            textSize = 12f
+            minHeight = dp(36)
+            setPadding(dp(6), 0, dp(6), 0)
             isEnabled = false
         }
         val shareButton = Button(this).apply {
             text = "Share this folder"
+            textSize = 12f
+            minHeight = dp(36)
+            setPadding(dp(6), 0, dp(6), 0)
             isEnabled = false
             setOnClickListener {
                 val directory = currentDirectory ?: return@setOnClickListener
@@ -521,11 +585,11 @@ class MainActivity : ComponentActivity() {
         settingsStore.loadFolders().forEachIndexed { index, folder ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(0, 10, 0, 10)
+                setPadding(0, dp(4), 0, dp(4))
             }
             val heading = TextView(this).apply {
                 text = "/${folder.name}"
-                textSize = 17f
+                textSize = 15f
             }
             val source = TextView(this).apply {
                 text = folder.displayLocation
@@ -534,6 +598,8 @@ class MainActivity : ComponentActivity() {
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val readOnly = CheckBox(this).apply {
                 text = "Read only"
+                textSize = 12f
+                minHeight = dp(34)
                 isChecked = folder.readOnly
                 setOnCheckedChangeListener { _, checked ->
                     replaceFolder(index, folder.copy(readOnly = checked))
@@ -541,6 +607,9 @@ class MainActivity : ComponentActivity() {
             }
             val rename = Button(this).apply {
                 text = "Rename"
+                textSize = 11f
+                minHeight = dp(34)
+                setPadding(dp(6), 0, dp(6), 0)
                 setOnClickListener {
                     showFolderNameDialog("Rename shared folder", folder.name) { value ->
                         val folders = settingsStore.loadFolders()
@@ -566,6 +635,9 @@ class MainActivity : ComponentActivity() {
             }
             val remove = Button(this).apply {
                 text = "Remove"
+                textSize = 11f
+                minHeight = dp(34)
+                setPadding(dp(6), 0, dp(6), 0)
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setMessage("Stop sharing '${folder.name}'?")

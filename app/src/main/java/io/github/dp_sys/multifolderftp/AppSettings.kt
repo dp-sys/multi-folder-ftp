@@ -8,7 +8,8 @@ data class FtpSettings(
     val port: Int = 2121,
     val passivePorts: String = "50000-50100",
     val username: String = "ftp",
-    val password: String = "change-me"
+    val password: String = "ftp",
+    val anonymousEnabled: Boolean = false
 ) {
     fun validate(): String? {
         if (port !in 1..65535) return "FTP port must be between 1 and 65535."
@@ -21,6 +22,7 @@ data class FtpSettings(
         }
         if (port in start..end) return "The FTP port cannot be inside the passive port range."
         if (username.isBlank() || username.any { it.code < 0x20 }) return "Enter a valid username."
+        if (username.equals("anonymous", ignoreCase = true)) return "The username 'anonymous' is reserved for anonymous access."
         if (password.isEmpty()) return "Password cannot be empty."
         return null
     }
@@ -32,12 +34,23 @@ data class FtpSettings(
 class AppSettingsStore(context: Context) {
     private val preferences = context.getSharedPreferences("multi_folder_ftp", Context.MODE_PRIVATE)
 
-    fun loadSettings(): FtpSettings = FtpSettings(
-        port = preferences.getInt("port", 2121),
-        passivePorts = preferences.getString("passive_ports", "50000-50100") ?: "50000-50100",
-        username = preferences.getString("username", "ftp") ?: "ftp",
-        password = preferences.getString("password", "change-me") ?: "change-me"
-    )
+    fun loadSettings(): FtpSettings {
+        val username = preferences.getString("username", "ftp") ?: "ftp"
+        val storedPassword = preferences.getString("password", "ftp") ?: "ftp"
+        val password = if (username == "ftp" && storedPassword == "change-me") {
+            preferences.edit().putString("password", "ftp").apply()
+            "ftp"
+        } else {
+            storedPassword
+        }
+        return FtpSettings(
+            port = preferences.getInt("port", 2121),
+            passivePorts = preferences.getString("passive_ports", "50000-50100") ?: "50000-50100",
+            username = username,
+            password = password,
+            anonymousEnabled = preferences.getBoolean("anonymous_enabled", false)
+        )
+    }
 
     fun saveSettings(settings: FtpSettings) {
         preferences.edit()
@@ -45,6 +58,7 @@ class AppSettingsStore(context: Context) {
             .putString("passive_ports", settings.passivePorts)
             .putString("username", settings.username)
             .putString("password", settings.password)
+            .putBoolean("anonymous_enabled", settings.anonymousEnabled)
             .apply()
     }
 

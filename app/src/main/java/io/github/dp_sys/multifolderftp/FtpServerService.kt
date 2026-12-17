@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.apache.ftpserver.DataConnectionConfigurationFactory
+import org.apache.ftpserver.ConnectionConfigFactory
 import org.apache.ftpserver.FtpServer
 import org.apache.ftpserver.FtpServerFactory
 import org.apache.ftpserver.listener.ListenerFactory
@@ -116,6 +117,8 @@ class FtpServerService : Service() {
         }
         val managerFactory = PropertiesUserManagerFactory().apply {
             setFile(userFile)
+            // Match the admin name to the configured account to prevent Apache's default admin/admin user.
+            setAdminName(settings.username)
         }
         val userManager = managerFactory.createUserManager()
         val user = BaseUser().apply {
@@ -126,10 +129,22 @@ class FtpServerService : Service() {
         }
         userManager.save(user)
 
+        if (settings.anonymousEnabled) {
+            userManager.save(BaseUser().apply {
+                name = "anonymous"
+                password = ""
+                homeDirectory = "/"
+                authorities = listOf(WritePermission())
+            })
+        }
+
         val dataConfigurationFactory = DataConnectionConfigurationFactory()
         dataConfigurationFactory.setPassivePorts("${settings.passiveStart()}-${settings.passiveEnd()}")
         dataConfigurationFactory.setActiveEnabled(false)
         val dataConfiguration = dataConfigurationFactory.createDataConnectionConfiguration()
+        val connectionConfig = ConnectionConfigFactory().apply {
+            setAnonymousLoginEnabled(settings.anonymousEnabled)
+        }.createConnectionConfig()
         val listener = ListenerFactory().apply {
             port = settings.port
             dataConnectionConfiguration = dataConfiguration
@@ -138,6 +153,7 @@ class FtpServerService : Service() {
         return FtpServerFactory().apply {
             setUserManager(userManager)
             setFileSystem(SafFileSystemFactory(this@FtpServerService, folders))
+            setConnectionConfig(connectionConfig)
             addListener("default", listener)
         }.createServer()
     }
