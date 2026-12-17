@@ -83,7 +83,7 @@ Create one upload/release key and keep a secure backup of the keystore and passw
 
 5. Confirm all four secret names are present. Do not put secret values in workflow files, commits, or build logs.
 
-On every push to `main`, GitHub Actions checks that all signing secrets exist, decodes the original keystore, runs the path tests, builds the minified signed release APK with `versionCode = github.run_number`, and publishes it as a GitHub Release asset. A missing secret or invalid keystore fails the workflow instead of producing an unsigned APK. The temporary decoded key is removed after the job.
+On every push to `main`, GitHub Actions checks that all signing secrets exist, decodes the original keystore, runs the path tests, builds the minified signed release APK, and publishes it as a GitHub Release. Release tags start at `1.0` if no numeric version tag exists, then increment the minor number (`1.1`, `1.2`, ...); existing `build-*` tags do not affect this sequence. The release title and app version name match the tag, for example `Multi Folder FTP 1.0`, and the APK asset is named `Multi Folder FTP 1.0.apk`. The Android `versionCode` remains `github.run_number` and always increases. A missing secret or invalid keystore fails the workflow instead of producing an unsigned APK. The temporary decoded key is removed after the job.
 
 ## Connect
 

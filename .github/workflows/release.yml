@@ -19,6 +19,8 @@ jobs:
       ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/app/release-keystore.jks
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Require release signing secrets
         run: |
@@ -43,22 +45,40 @@ jobs:
           yes | "$sdkmanager" --licenses
           "$sdkmanager" --install "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Determine release version
+        id: version
+        run: |
+          git fetch --force --tags
+          latest_tag="$(git tag --list --sort=-version:refname | grep -E '^v?[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          if [ -z "$latest_tag" ]; then
+            version="1.0"
+          else
+            latest_version="${latest_tag#v}"
+            major="${latest_version%%.*}"
+            minor="${latest_version#*.}"
+            version="${major}.$((minor + 1))"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Test virtual path mapping
-        run: bash ./gradlew --no-daemon -PciVersionCode="${GITHUB_RUN_NUMBER}" :app:testDebugUnitTest
+        run: bash ./gradlew --no-daemon -PciVersionCode="${GITHUB_RUN_NUMBER}" -PreleaseVersion="${{ steps.version.outputs.version }}" :app:testDebugUnitTest
 
       - name: Build minified signed release APK
-        run: bash ./gradlew --no-daemon -PciVersionCode="${GITHUB_RUN_NUMBER}" :app:assembleRelease
+        run: bash ./gradlew --no-daemon -PciVersionCode="${GITHUB_RUN_NUMBER}" -PreleaseVersion="${{ steps.version.outputs.version }}" :app:assembleRelease
+
+      - name: Name release APK
+        run: cp app/build/outputs/apk/release/app-release.apk "Multi Folder FTP ${{ steps.version.outputs.version }}.apk"
 
       - name: Publish APK in GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Multi Folder FTP build ${{ github.run_number }}
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Multi Folder FTP ${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          files: app/build/outputs/apk/release/app-release.apk
+          files: Multi Folder FTP ${{ steps.version.outputs.version }}.apk
           fail_on_unmatched_files: true
 
       - name: Remove temporary keystore
