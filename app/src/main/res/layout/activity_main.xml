@@ -236,7 +236,7 @@
             android:layout_marginTop="16dp"
             android:background="@drawable/bg_notice"
             android:padding="14dp"
-            android:text="FTP sends your username and password without encryption. Use only on trusted networks."
+            android:text="This FTP app sends your file data without encryption to keep transfers fast and lightweight. Use it only on trusted networks."
             android:textColor="?attr/warningText"
             android:textSize="12sp" />
     </LinearLayout>
