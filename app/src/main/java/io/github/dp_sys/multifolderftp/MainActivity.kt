@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -23,13 +25,18 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ListView
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.content.ContextCompat
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.File
 import java.net.Inet6Address
 import java.net.NetworkInterface
@@ -49,6 +56,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var allAddressesText: TextView
     private lateinit var startStopButton: Button
     private lateinit var themeToggleButton: ImageButton
+    private lateinit var showQrButton: ImageButton
+    private lateinit var serverStatusDot: View
     private lateinit var saveSettingsButton: Button
     private lateinit var addFolderButton: Button
     private lateinit var storageAccessText: TextView
@@ -58,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var storageAccessPromptShown = false
     private var storageBrowserDialog: AlertDialog? = null
     private var passwordVisible = false
+    private var showingDefaultFolders = false
 
     private val isDarkTheme: Boolean
         get() = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("dark_theme", false)
@@ -91,6 +101,21 @@ class MainActivity : ComponentActivity() {
                 .apply()
             recreate()
         }
+        showQrButton.setOnClickListener { showAddressQrDialog() }
+        val settingsHeader = findViewById<View>(R.id.ftpSettingsHeader)
+        val settingsContent = findViewById<View>(R.id.ftpSettingsContent)
+        val settingsChevron = findViewById<TextView>(R.id.ftpSettingsChevron)
+        val settingsPreferences = getSharedPreferences("appearance", MODE_PRIVATE)
+        val settingsExpanded = settingsPreferences.getBoolean("ftp_settings_expanded", false)
+        settingsContent.visibility = if (settingsExpanded) View.VISIBLE else View.GONE
+        settingsChevron.text = if (settingsExpanded) "−" else "+"
+        settingsHeader.setOnClickListener {
+            val expanded = settingsContent.visibility != View.VISIBLE
+            settingsContent.visibility = if (expanded) View.VISIBLE else View.GONE
+            settingsChevron.text = if (expanded) "−" else "+"
+            settingsPreferences.edit().putBoolean("ftp_settings_expanded", expanded).apply()
+        }
+        attachAutoSaveListeners()
         requestNotificationPermissionIfNeeded()
     }
 
@@ -124,9 +149,12 @@ class MainActivity : ComponentActivity() {
         refreshStorageAccessStatus()
         refreshNetworkAddresses()
         refreshStatus()
+        initializeDefaultFoldersIfNeeded()
     }
 
     private fun bindViews() {
+        showQrButton = findViewById(R.id.showQrButton)
+        serverStatusDot = findViewById(R.id.serverStatusDot)
         themeToggleButton = findViewById(R.id.themeToggleButton)
         portInput = findViewById(R.id.portInput)
         passivePortsInput = findViewById(R.id.passivePortsInput)
@@ -150,13 +178,145 @@ class MainActivity : ComponentActivity() {
         themeToggleButton.contentDescription = getString(R.string.switch_theme)
     }
 
+    private fun attachAutoSaveListeners() {
+        val watcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = saveSettingsSilently()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        }
+        portInput.addTextChangedListener(watcher)
+        passivePortsInput.addTextChangedListener(watcher)
+        usernameInput.addTextChangedListener(watcher)
+        passwordInput.addTextChangedListener(watcher)
+        anonymousAccessCheckbox.setOnCheckedChangeListener { _, _ -> saveSettingsSilently() }
+        portInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) =
+                refreshNetworkAddresses()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+    }
+
+    private fun saveSettingsSilently() {
+        val draft = FtpSettingsDraft(
+            port = portInput.text.toString(),
+            passivePorts = passivePortsInput.text.toString(),
+            username = usernameInput.text.toString(),
+            password = passwordInput.text.toString(),
+            anonymousEnabled = anonymousAccessCheckbox.isChecked
+        )
+        settingsStore.saveSettingsDraft(draft)
+        val settings = FtpSettings(
+            port = draft.port.toIntOrNull() ?: return,
+            passivePorts = draft.passivePorts.trim(),
+            username = draft.username,
+            password = draft.password,
+            anonymousEnabled = draft.anonymousEnabled
+        )
+        if (settings.validate() == null) settingsStore.saveSettings(settings)
+    }
+
+    private fun initializeDefaultFoldersIfNeeded() {
+        if (showingDefaultFolders || Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !Environment.isExternalStorageManager()) return
+        val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
+        if (appearance.getBoolean("default_storage_added", false)) return
+        showingDefaultFolders = true
+        try {
+            val existing = settingsStore.loadFolders().toMutableList()
+            if (existing.isNotEmpty()) {
+                appearance.edit().putBoolean("default_storage_added", true).apply()
+                return
+            }
+            val storageManager = getSystemService(StorageManager::class.java)
+            val volumes = storageManager.storageVolumes
+                .filter { it.state == Environment.MEDIA_MOUNTED }
+                .mapNotNull { volume ->
+                    val directory = try { volume.directory?.canonicalFile } catch (_: Exception) { null }
+                        ?: return@mapNotNull null
+                    if (!directory.isDirectory || !directory.canRead()) return@mapNotNull null
+                    val name = if (volume.isPrimary) "Internal storage" else volume.getDescription(this).toString()
+                    name to directory
+                }
+                .sortedByDescending { it.first == "Internal storage" }
+            if (volumes.isEmpty()) return
+            for ((suggestedName, directory) in volumes) {
+                var name = suggestedName.replace(Regex("[^A-Za-z0-9 _-]"), " ").trim().ifBlank { "Storage" }
+                var suffix = 2
+                val baseName = name
+                while (existing.any { it.name.equals(name, ignoreCase = true) }) name = "$baseName ${suffix++}"
+                if (VirtualPathResolver.isValidSharedName(name)) {
+                    existing += SharedFolder.fromFilePath(name, directory.path, readOnly = true)
+                }
+            }
+            if (existing.isNotEmpty()) {
+                settingsStore.saveFolders(existing)
+                appearance.edit().putBoolean("default_storage_added", true).apply()
+                refreshFolders()
+            }
+        } catch (error: Exception) {
+            storageAccessText.text = "Could not add default storage folders: ${error.message ?: "storage unavailable"}"
+        } finally {
+            showingDefaultFolders = false
+        }
+    }
+
+    private fun showAddressQrDialog() {
+        val address = ipAddressesText.text.toString().trim()
+        if (!address.startsWith("ftp://")) {
+            Toast.makeText(this, "A usable FTP address is not available yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val bitmap = try {
+            val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M)
+            val matrix = MultiFormatWriter().encode(address, BarcodeFormat.QR_CODE, 720, 720, hints)
+            val pixels = IntArray(matrix.width * matrix.height) { index ->
+                if (matrix[index % matrix.width, index / matrix.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            }
+            android.graphics.Bitmap.createBitmap(matrix.width, matrix.height, android.graphics.Bitmap.Config.ARGB_8888)
+                .apply { setPixels(pixels, 0, matrix.width, 0, 0, matrix.width, matrix.height) }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not create the QR code.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(12), dp(24), dp(8))
+        }
+        val image = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            contentDescription = "QR code for $address"
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(dp(240), dp(240))
+        }
+        val addressView = TextView(this).apply {
+            text = address
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER
+            setTextIsSelectable(true)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        val copyButton = Button(this).apply {
+            text = "Copy address"
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("FTP address", address))
+                Toast.makeText(this@MainActivity, "FTP address copied.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        content.addView(image)
+        content.addView(addressView)
+        content.addView(copyButton)
+        AlertDialog.Builder(this).setTitle("Connect with QR code").setView(content).setPositiveButton("Done", null).show()
+    }
+
     private fun loadSettingsIntoViews() {
-        val settings = settingsStore.loadSettings()
-        portInput.setText(settings.port.toString())
-        passivePortsInput.setText(settings.passivePorts)
-        usernameInput.setText(settings.username)
-        passwordInput.setText(settings.password)
-        anonymousAccessCheckbox.isChecked = settings.anonymousEnabled
+        val draft = settingsStore.loadSettingsDraft()
+        portInput.setText(draft.port)
+        passivePortsInput.setText(draft.passivePorts)
+        usernameInput.setText(draft.username)
+        passwordInput.setText(draft.password)
+        anonymousAccessCheckbox.isChecked = draft.anonymousEnabled
     }
 
     private fun saveSettings(showConfirmation: Boolean): Boolean {
@@ -185,6 +345,15 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!saveSettings(showConfirmation = false)) return
+        if (settingsStore.loadFolders().isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Add a folder to share")
+                .setMessage("Select at least one device or folder before starting the FTP server.")
+                .setNegativeButton("Later", null)
+                .setPositiveButton("Add folder") { _, _ -> beginAddingFolder() }
+                .show()
+            return
+        }
         val intent = Intent(this, FtpServerService::class.java)
         ContextCompat.startForegroundService(this, intent)
         settingsStore.setState(FtpServerService.STATE_STARTING)
@@ -203,6 +372,14 @@ class MainActivity : ComponentActivity() {
             state == FtpServerService.STATE_ERROR -> "Error: ${error ?: "FTP server failed."}"
             else -> "Stopped"
         }
+        val dotSize = dp(if (running) 12 else 9)
+        serverStatusDot.layoutParams = serverStatusDot.layoutParams.apply {
+            width = dotSize
+            height = dotSize
+        }
+        serverStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (running) R.color.status_running else R.color.status_stopped)
+        )
         startStopButton.text = if (running || pending) "Stop FTP server" else "Start FTP server"
         val editable = !running && !pending
         portInput.isEnabled = editable
@@ -624,15 +801,18 @@ class MainActivity : ComponentActivity() {
         settingsStore.loadFolders().forEachIndexed { index, folder ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_card)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
             }
             val heading = TextView(this).apply {
                 text = "/${folder.name}"
                 textSize = 15f
+                setTextColor(ContextCompat.getColor(this@MainActivity, if (isDarkTheme) R.color.dark_text_primary else R.color.light_text_primary))
             }
             val source = TextView(this).apply {
                 text = folder.displayLocation
                 textSize = 11f
+                setTextColor(ContextCompat.getColor(this@MainActivity, if (isDarkTheme) R.color.dark_text_secondary else R.color.light_text_secondary))
             }
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val readOnly = CheckBox(this).apply {
@@ -649,6 +829,8 @@ class MainActivity : ComponentActivity() {
                 textSize = 11f
                 minHeight = dp(34)
                 setPadding(dp(6), 0, dp(6), 0)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.folder_rename))
+                setTextColor(android.graphics.Color.WHITE)
                 setOnClickListener {
                     showFolderNameDialog("Rename shared folder", folder.name) { value ->
                         val folders = settingsStore.loadFolders()
@@ -677,6 +859,8 @@ class MainActivity : ComponentActivity() {
                 textSize = 11f
                 minHeight = dp(34)
                 setPadding(dp(6), 0, dp(6), 0)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.folder_remove))
+                setTextColor(android.graphics.Color.WHITE)
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setMessage("Stop sharing '${folder.name}'?")

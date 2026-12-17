@@ -31,6 +31,14 @@ data class FtpSettings(
     fun passiveEnd(): Int = passivePorts.substringAfter('-').toInt()
 }
 
+data class FtpSettingsDraft(
+    val port: String,
+    val passivePorts: String,
+    val username: String,
+    val password: String,
+    val anonymousEnabled: Boolean
+)
+
 class AppSettingsStore(context: Context) {
     private val preferences = context.getSharedPreferences("multi_folder_ftp", Context.MODE_PRIVATE)
 
@@ -52,6 +60,27 @@ class AppSettingsStore(context: Context) {
         )
     }
 
+    fun loadSettingsDraft(): FtpSettingsDraft {
+        val settings = loadSettings()
+        return FtpSettingsDraft(
+            port = preferences.getString("draft_port", null) ?: settings.port.toString(),
+            passivePorts = preferences.getString("draft_passive_ports", null) ?: settings.passivePorts,
+            username = preferences.getString("draft_username", null) ?: settings.username,
+            password = preferences.getString("draft_password", null) ?: settings.password,
+            anonymousEnabled = preferences.getBoolean("draft_anonymous_enabled", settings.anonymousEnabled)
+        )
+    }
+
+    fun saveSettingsDraft(draft: FtpSettingsDraft) {
+        preferences.edit()
+            .putString("draft_port", draft.port)
+            .putString("draft_passive_ports", draft.passivePorts)
+            .putString("draft_username", draft.username)
+            .putString("draft_password", draft.password)
+            .putBoolean("draft_anonymous_enabled", draft.anonymousEnabled)
+            .apply()
+    }
+
     fun saveSettings(settings: FtpSettings) {
         preferences.edit()
             .putInt("port", settings.port)
@@ -59,6 +88,11 @@ class AppSettingsStore(context: Context) {
             .putString("username", settings.username)
             .putString("password", settings.password)
             .putBoolean("anonymous_enabled", settings.anonymousEnabled)
+            .remove("draft_port")
+            .remove("draft_passive_ports")
+            .remove("draft_username")
+            .remove("draft_password")
+            .remove("draft_anonymous_enabled")
             .apply()
     }
 

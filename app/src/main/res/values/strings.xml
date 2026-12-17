@@ -3,4 +3,6 @@
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
     <string name="switch_theme">Switch light or dark theme</string>
+    <string name="tile_label">FTP server</string>
+    <string name="tile_description">Start or stop the FTP server</string>
 </resources>

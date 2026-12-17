@@ -64,6 +64,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
                 <View
+                    android:id="@+id/serverStatusDot"
                     android:layout_width="9dp"
                     android:layout_height="9dp"
                     android:background="@drawable/bg_status_dot" />
@@ -110,18 +111,37 @@
                 android:text="Use this address in your FTP client"
                 android:textColor="?attr/textSecondary"
                 android:textSize="12sp" />
-            <TextView
-                android:id="@+id/ipAddressesText"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_address"
-                android:fontFamily="monospace"
-                android:padding="12dp"
-                android:text="Network addresses unavailable"
-                android:textColor="?attr/accentColor"
-                android:textSize="14sp"
-                android:textIsSelectable="true" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="4dp">
+                <TextView
+                    android:id="@+id/ipAddressesText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="monospace"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:text="Network addresses unavailable"
+                    android:textColor="?attr/accentColor"
+                    android:textSize="14sp"
+                    android:textIsSelectable="true" />
+                <ImageButton
+                    android:id="@+id/showQrButton"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Show FTP address QR code"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_qr_code"
+                    android:tint="?attr/accentColor" />
+            </LinearLayout>
             <Button
                 android:id="@+id/showAllAddressesButton"
                 android:layout_width="wrap_content"
@@ -152,20 +172,28 @@
             android:background="@drawable/bg_card"
             android:orientation="vertical"
             android:padding="18dp">
-            <TextView
+            <LinearLayout
+                android:id="@+id/ftpSettingsHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="FTP settings"
-                android:textColor="?attr/textPrimary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-            <TextView
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackground">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="FTP settings" android:textColor="?attr/textPrimary" android:textSize="16sp" android:textStyle="bold" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="Choose how clients connect" android:textColor="?attr/textSecondary" android:textSize="12sp" />
+                </LinearLayout>
+                <TextView android:id="@+id/ftpSettingsChevron" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="8dp" android:text="⌄" android:textColor="?attr/textSecondary" android:textSize="22sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ftpSettingsContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="Choose how clients connect"
-                android:textColor="?attr/textSecondary"
-                android:textSize="12sp" />
+                android:orientation="vertical"
+                android:visibility="gone">
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:labelFor="@id/portInput" android:text="FTP port" android:textColor="?attr/textPrimary" android:textSize="13sp" android:textStyle="bold" />
             <EditText android:id="@+id/portInput" android:layout_width="match_parent" android:layout_height="48dp" android:hint="2121" android:inputType="number" android:maxLength="5" android:minHeight="48dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:textSize="14sp" />
@@ -184,6 +212,7 @@
             <CheckBox android:id="@+id/anonymousAccessCheckbox" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="6dp" android:minHeight="48dp" android:text="Allow anonymous login" android:textColor="?attr/textPrimary" android:textSize="14sp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="32dp" android:layout_marginTop="-4dp" android:text="Clients can log in with a blank password." android:textColor="?attr/textSecondary" android:textSize="12sp" />
             <Button android:id="@+id/saveSettingsButton" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginTop="14dp" android:minHeight="46dp" android:text="Save settings" android:textAllCaps="false" android:textSize="14sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -12,6 +13,8 @@ import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import android.net.NetworkInterface
+import java.net.Inet6Address
 import androidx.core.app.NotificationCompat
 import org.apache.ftpserver.DataConnectionConfigurationFactory
 import org.apache.ftpserver.ConnectionConfigFactory
@@ -95,7 +98,10 @@ class FtpServerService : Service() {
             server = ftpServer
             settingsStore.setError(null)
             setState(STATE_RUNNING)
-            notificationManager().notify(NOTIFICATION_ID, buildNotification("FTP server running on port ${settings.port}"))
+            notificationManager().notify(
+                NOTIFICATION_ID,
+                buildNotification(primaryFtpAddress(settings.port) ?: "FTP server running on port ${settings.port}")
+            )
         } catch (error: Exception) {
             Log.e(TAG, "FTP server failed to start", error)
             settingsStore.setError(error.message ?: "FTP server could not start.")
@@ -210,14 +216,43 @@ class FtpServerService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val address = message.takeIf { it.startsWith("ftp://") }
+        val copyIntent = address?.let {
+            PendingIntent.getBroadcast(
+                this,
+                3,
+                Intent(this, FtpNotificationActionReceiver::class.java)
+                    .setAction(FtpNotificationActionReceiver.ACTION_COPY_ADDRESS)
+                    .putExtra(FtpNotificationActionReceiver.EXTRA_ADDRESS, it),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(message)
+            .setContentText(if (address == null && message == "Starting FTP server") message else address ?: "FTP server running")
             .setContentIntent(openIntent)
             .setOngoing(true)
-            .addAction(0, "Stop", stopIntent)
+            .apply { if (copyIntent != null) addAction(android.R.drawable.ic_menu_copy, "Copy address", copyIntent) }
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
             .build()
+    }
+
+    private fun primaryFtpAddress(port: Int): String? {
+        return try {
+            val candidates = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { it.isUp }
+                .flatMap { network ->
+                    network.inetAddresses.toList()
+                        .filter { !it.isAnyLocalAddress && !it.isMulticastAddress }
+                        .map { NetworkAddressCandidate(network.name, it) }
+                }
+            val address = PrimaryNetworkAddressSelector.select(candidates)?.address ?: return null
+            val host = address.hostAddress.orEmpty()
+            "ftp://${if (address is Inet6Address) "[${host.replace("%", "%25")}]" else host}:$port"
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun createNotificationChannel() {
@@ -237,6 +272,14 @@ class FtpServerService : Service() {
     private fun setState(state: String) {
         settingsStore.setState(state)
         sendBroadcast(Intent(ACTION_STATUS_CHANGED).setPackage(packageName))
+        try {
+            android.service.quicksettings.TileService.requestListeningState(
+                this,
+                ComponentName(this, FtpQuickSettingsTileService::class.java)
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not refresh Quick Settings tile", error)
+        }
     }
 
     override fun onDestroy() {
