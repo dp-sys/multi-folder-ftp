@@ -14,9 +14,9 @@ Turn your Android phone into a simple FTP server and share selected storage fold
 
 #### Notifications
 
-![Running server notification](img/Notification.jpg)
-
-![MF-FTP Quick Settings tile](img/Notification_Tile.jpg)
+| Running server notification | MF-FTP Quick Settings tile |
+|---|---|
+| ![Running server notification](img/Notification.jpg) | ![MF-FTP Quick Settings tile](img/Notification_Tile.jpg) |
 
 ### In Windows File Explorer
 
