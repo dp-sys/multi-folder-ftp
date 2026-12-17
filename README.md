@@ -4,6 +4,10 @@ Turn your Android phone into a simple FTP server and share selected storage fold
 
 [Download the latest official APK](https://github.com/dp-sys/multi-folder-ftp/releases/latest)
 
+## Requirements
+
+The app requires **Android 8.0 Oreo (API 26) or newer**. The release is a **universal APK**, not limited to one CPU architecture; the project doesn’t configure ABI-specific APK splits or filters in `app/build.gradle.kts`.
+
 ## What you can do
 
 - Share more than one folder in a single FTP connection. Each folder appears under the name you choose.
@@ -19,7 +23,7 @@ Turn your Android phone into a simple FTP server and share selected storage fold
 3. On first launch after storage access is enabled, the app automatically adds mounted internal and removable storage as **read/write** shares. Any folders you already shared are kept. You can change a share to read-only in the app. To share a specific folder instead, tap **Add folder**, browse to it, and choose **Share this folder**.
 4. Expand **FTP settings** to change the port, username, password, or anonymous access option. Changes are remembered as you edit them. The default FTP port is `2121`.
 5. Tap **Start FTP server**. The app saves and checks your settings before starting.
-6. Connect from an FTP client on the same Wi-Fi network or connected to your phone’s hotspot. Enter the address shown in the app, such as `ftp://192.168.1.23:2121`, and sign in with your FTP username and password. Use passive mode in your FTP client if it offers a connection-mode option.
+6. Connect from an FTP client on the same Wi-Fi network or connected to your phone’s hotspot. Enter the address shown in the app and sign in with your FTP password. When anonymous access is off, the address includes your configured username. In Windows File Explorer, uncheck **Log on anonymously** if asked. Use passive mode in your FTP client if it offers a connection-mode option.
 
 Tap the QR icon beside the primary address to show its QR code and copy the address. You can also copy the address from the running notification.
 
