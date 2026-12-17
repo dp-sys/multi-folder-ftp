@@ -1,110 +1,75 @@
 # Multi Folder FTP
 
-An open-source Android FTP server that exposes multiple shared folders as named directories in one FTP login. It uses Apache FtpServer and plain FTP only.
+Turn your Android phone into a simple FTP server and share selected storage folders with computers and other devices on your local network.
 
-## Features
+[Download the latest official APK](https://github.com/dp-sys/multi-folder-ftp/releases/latest)
 
-- On Android 11 and newer, grant Android's **Manage all files** special access and use the in-app file browser to browse mounted shared-storage volumes (internal storage, SD cards, and USB storage). The selected directories become the only paths exposed through FTP.
-- The app checks for all-files access when it opens and guides you to Android settings if access is not enabled. The in-app browser does not launch Android's folder picker.
-- Give each shared folder a virtual top-level name; rename or stop sharing it without renaming or deleting the underlying storage folder.
-- Set each share to read/write or read-only.
-- On the first launch with all-files access enabled and no existing shares, adds mounted internal storage and removable storage as read/write shares. Existing folder setups are left unchanged.
-- Configure the FTP port (default `2121`), passive port range, username, and password (both default to `ftp`).
-- Optionally allow anonymous FTP logins using username `anonymous` and a blank password; this is disabled by default.
-- FTP settings can be expanded/collapsed; edits are remembered, and tapping **Start FTP server** validates and saves the settings before starting.
-- A QR button beside the primary FTP address displays a scannable code, the address, and a copy action.
-- Start/stop from the app, the persistent foreground-service notification, or the optional Quick Settings tile. The notification shows the primary address with copy and stop actions. A partial wake lock is held while the server runs.
-- Displays one preferred IPv4 FTP URL, prioritizing private Wi-Fi and then hotspot/Ethernet; **Show all addresses** expands the other active interface addresses, including IPv6. The FTP listener binds to `0.0.0.0` so it accepts connections on every interface.
-- Uses passive FTP, UTF-8 control/data listings, buffered transfers, SAF directory-listing caching, and supports FTP rename/delete operations when the selected document provider implements the corresponding SAF operations.
-- Release builds use R8 and resource shrinking.
+## What you can do
 
-The virtual FTP root is `/`. For example, a folder shared as `Camera` appears at `/Camera`. Requests are normalized and rejected if they traverse above the virtual root or address a name that is not a configured share.
+- Share more than one folder in a single FTP connection. Each folder appears under the name you choose.
+- Choose whether each shared folder is read/write or read-only.
+- See your FTP address in the app, show other network addresses, or display a QR code for the primary address.
+- Start and stop the server in the app, from its notification, or from the optional **MF-FTP** Quick Settings tile.
+- Choose light or dark appearance. Your FTP settings are remembered between launches.
 
-## Build and test
+## Get started
 
-Requirements: Android Studio with Android SDK Platform 36 and JDK 17, or JDK 17 (the included Gradle wrapper downloads Gradle 8.13; the Android SDK is still required).
+1. Install the app. The default FTP username and password are both `ftp`.
+2. On Android 11 or newer, allow **Manage all files** access when Android asks. This lets the in-app browser find storage folders.
+3. On first launch after storage access is enabled, the app automatically adds mounted internal and removable storage as **read/write** shares. Any folders you already shared are kept. You can change a share to read-only in the app. To share a specific folder instead, tap **Add folder**, browse to it, and choose **Share this folder**.
+4. Expand **FTP settings** to change the port, username, password, or anonymous access option. Changes are remembered as you edit them. The default FTP port is `2121`.
+5. Tap **Start FTP server**. The app saves and checks your settings before starting.
+6. Connect from an FTP client on the same Wi-Fi network or connected to your phone’s hotspot. Enter the address shown in the app, such as `ftp://192.168.1.23:2121`, and sign in with your FTP username and password. Use passive mode in your FTP client if it offers a connection-mode option.
 
-```powershell
-.\gradlew.bat :app:testDebugUnitTest
-```
+Tap the QR icon beside the primary address to show its QR code and copy the address. You can also copy the address from the running notification.
 
-On macOS/Linux, run `bash ./gradlew :app:testDebugUnitTest`.
+The app selects a preferred IPv4 address for quick connection. Tap **Show all addresses** to see other active network addresses, including IPv6 addresses. Changes to shared-folder access take effect after you stop and start the server again.
 
-The focused unit tests cover virtual path mapping, unknown shares, path traversal attempts, Windows-safe share names, and blocking filesystem paths or symlinks that escape a selected share.
+To add the **MF-FTP** Quick Settings tile, open Android’s Quick Settings panel, tap its edit button, and add the tile. Android requires users to add tiles themselves. Tapping the tile toggles the server.
 
-The release workflow also runs the unit tests and builds `:app:assembleRelease` with code shrinking and resource shrinking enabled. A release build intentionally fails if signing credentials are absent. For a local signed release, set these environment variables to the same values used in GitHub:
+## Security and network access
 
-```text
-ANDROID_KEYSTORE_PATH
-ANDROID_KEYSTORE_PASSWORD
-ANDROID_KEY_ALIAS
-ANDROID_KEY_PASSWORD
-```
+FTP does not encrypt passwords or file transfers. Use the server only on a trusted private network. Avoid exposing it to the public internet or forwarding its ports through a router unless you understand the risks.
 
-The app's `applicationId` is `io.github.dp_sys.multifolderftp`; do not change it. Android preserves app data, including saved settings and folder definitions, when an APK with this ID is updated using the same signing key.
+The first-launch storage shares are read/write. Set them to read-only if FTP clients should not change their contents. Anonymous access is off by default; when enabled, anyone who can reach the server can sign in as `anonymous` with a blank password. Anonymous users can modify any share that is not read-only.
 
-## One-time release signing setup
+The app uses Android’s **Manage all files** access to browse mounted storage on Android 11 and newer. FTP clients can access only configured shares, and Android continues to restrict protected locations such as `/Android/data`. You can remove a share from the app without deleting its original files.
 
-Create one upload/release key and keep a secure backup of the keystore and passwords. Never commit the keystore. The same key must be used for every release APK; losing it prevents install-over updates for users of the existing APK.
+## Help
 
-1. Install a JDK 17 and the GitHub CLI (`gh`), then authenticate for the `dp-sys/multi-folder-ftp` repository:
+- **No FTP address appears:** connect the phone to Wi-Fi or turn on its hotspot, then check **Show all addresses**.
+- **A computer cannot connect:** confirm both devices are on the same local network and that the FTP server is running. Check that the client uses passive mode.
+- **A folder is unavailable:** make sure its storage is mounted and that Android storage access is still enabled.
+- **The server stops:** Android lets users stop foreground services from system controls. Some device manufacturers also apply additional background restrictions.
 
-   ```powershell
-   gh auth login
-   ```
+For build instructions, project structure, tests, and release maintenance, see [Developer documentation](dev_docs.md).
 
-2. From a secure directory outside the repository, create the keystore. `keytool` prompts for the keystore password, certificate details, and key password. Record the alias and both passwords in a password manager. Use the same key password for each release:
+## 🔒 APK Security & Release Transparency
 
-   ```powershell
-   keytool -genkeypair -v `
-     -keystore .\multifolderftp-release.jks `
-     -storetype JKS `
-     -alias multifolderftp `
-     -keyalg RSA `
-     -keysize 4096 `
-     -validity 10000
-   ```
+### Official APK Build Process
 
-3. Base64-encode the keystore for the GitHub secret:
+All official release APKs are generated through **GitHub Actions**, using automated workflows.
 
-   ```powershell
-   $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes(".\multifolderftp-release.jks"))
-   ```
+- **No pre-built APKs are manually uploaded as official releases.**
+- **APK generation is performed through GitHub Actions workflows**, not through a manually modified APK.
+- The release build process is automated and associated with this project's GitHub repository.
+- Official APKs are published through the GitHub Releases page after the automated build process.
+- The APK build process is intended to maintain transparency and reduce the risk of unauthorized or modified APK distribution.
 
-   Add it as a repository Actions secret:
+### 🛡️ Security & Trust
 
-   ```powershell
-   gh secret set ANDROID_KEYSTORE_BASE64 --body $base64
-   ```
+We prioritize user security and transparency.
 
-4. In **GitHub → dp-sys/multi-folder-ftp → Settings → Secrets and variables → Actions**, choose **New repository secret** and add these three secrets:
+- Official APKs are distributed through this project's GitHub Releases page.
+- Users are encouraged to download APKs only from the official repository.
+- The source code and GitHub Actions workflows are available for public inspection.
+- Avoid downloading APKs from unofficial websites or third-party sources.
+- Users can inspect the release workflow and build logs to understand how official APKs are generated.
 
-   | Secret name | Value |
-   | --- | --- |
-   | `ANDROID_KEYSTORE_PASSWORD` | Password entered for the keystore |
-   | `ANDROID_KEY_ALIAS` | `multifolderftp` |
-   | `ANDROID_KEY_PASSWORD` | Password entered for the key |
+### Important Security Statement
 
-5. Confirm all four secret names are present. Do not put secret values in workflow files, commits, or build logs.
+The official release APKs are built using the GitHub Actions CI/CD pipeline associated with this repository. This provides transparency into the build and release process.
 
-On every push to `main`, GitHub Actions checks that all signing secrets exist, decodes the original keystore, runs the path tests, builds the minified signed release APK, and publishes it as a GitHub Release. Release tags start at `1.0` if no numeric version tag exists, then increment the minor number (`1.1`, `1.2`, ...); existing `build-*` tags do not affect this sequence. The release title and app version name match the tag, for example `Multi Folder FTP 1.0`, and the APK asset is named `Multi Folder FTP 1.0.apk`. The Android `versionCode` remains `github.run_number` and always increases. A missing secret or invalid keystore fails the workflow instead of producing an unsigned APK. The temporary decoded key is removed after the job.
+**Our goal is to provide trustworthy, transparent, and secure APK releases.**
 
-## Connect
-
-1. Install the app. The default username and password are both `ftp`; change them before using the server on a network you do not fully trust. To allow passwordless access, enable **Allow anonymous login**; FTP clients connect as `anonymous` with a blank password.
-2. On Android 11+, approve **Allow access to manage all files** when prompted. On a first launch with no existing shares, mounted internal storage and removable storage are added as read/write shares. To add a specific folder, tap **Add folder** beside **Shared folders**, choose a mounted storage volume in the in-app browser, navigate to a directory, and choose **Share this folder**. The browser requires Android 11 or newer.
-3. Choose the virtual name. Use **Read only** for any share that must not be modified.
-4. Settings are remembered as you edit them; **Save settings** remains available. Starting the server also validates and saves the current settings. Use one of the displayed interface addresses on the same Wi-Fi or the phone's hotspot.
-5. In a compatible FTP client or Windows File Explorer address bar, enter the displayed address, for example `ftp://192.168.1.23:2121`, then sign in using the configured FTP username and password. Use passive mode in clients that offer a connection-mode setting.
-6. If connecting across a router rather than the same local network, forward the FTP control port and the entire configured passive range to the phone. Phone hotspot clients generally connect directly to the hotspot address shown by the app.
-7. To use the Quick Settings tile, add **FTP server** from Android's tile editor. Tapping it toggles the server; if no folders are shared, it opens the app with a reminder to add one.
-
-## Security and storage notes
-
-- FTP is unencrypted: credentials and file contents travel in clear text. Use only on trusted private networks; do not expose this service directly to the public internet.
-- Anonymous FTP access is disabled by default. When enabled, anyone who can reach the server can log in as `anonymous` with a blank password and modify shares unless they are marked read-only.
-- **Manage all files** is a powerful Android special access. It allows the app to browse shared storage volumes; FTP users can only access the folders explicitly added to the virtual FTP root. Android still blocks protected app-data directories such as `/Android/data`. Google Play restricts this permission to qualifying core use cases, such as file managers; obtain it from Android Settings when installing outside Google Play.
-- The app stores FTP settings, selected folder paths, and SAF tree URIs in private app preferences. Android's all-files access and persisted SAF grants are managed separately and normally survive an app update.
-- The server uses a sticky foreground service with a partial wake lock and is configured to remain running when the app is dismissed from Recents. Android can still stop it after a force-stop, reboot, or device-specific background restriction; no app can guarantee survival in those cases.
-- Previously saved SAF folder shares remain available, but new folders are added with the in-app browser and all-files access. Android still restricts protected locations such as `/Android/data`.
-- Changes to sharing settings take effect after stopping and starting the FTP server.
+Automated builds and publicly available source code help users independently review the build process. However, no software can be guaranteed 100% malware-free solely because it is built using GitHub Actions.
