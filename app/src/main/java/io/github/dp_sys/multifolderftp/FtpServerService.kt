@@ -146,6 +146,7 @@ class FtpServerService : Service() {
             setAnonymousLoginEnabled(settings.anonymousEnabled)
         }.createConnectionConfig()
         val listener = ListenerFactory().apply {
+            setServerAddress("0.0.0.0")
             port = settings.port
             dataConnectionConfiguration = dataConfiguration
         }.createListener()

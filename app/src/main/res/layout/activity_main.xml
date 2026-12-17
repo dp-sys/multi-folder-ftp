@@ -43,7 +43,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Connect using one of these addresses"
+            android:text="Connect using this FTP address"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -55,6 +55,25 @@
             android:paddingTop="4dp"
             android:text="Network addresses unavailable"
             android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/showAllAddressesButton"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:minHeight="32dp"
+            android:minWidth="0dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:text="Show all addresses"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/allAddressesText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="match_parent"

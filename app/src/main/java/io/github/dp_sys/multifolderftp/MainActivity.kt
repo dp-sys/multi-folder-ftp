@@ -33,6 +33,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import java.net.Inet6Address
 import java.net.NetworkInterface
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val settingsStore by lazy { AppSettingsStore(this) }
@@ -44,6 +45,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var anonymousAccessCheckbox: CheckBox
     private lateinit var statusText: TextView
     private lateinit var ipAddressesText: TextView
+    private lateinit var showAllAddressesButton: Button
+    private lateinit var allAddressesText: TextView
     private lateinit var startStopButton: Button
     private lateinit var saveSettingsButton: Button
     private lateinit var addFolderButton: Button
@@ -75,6 +78,7 @@ class MainActivity : ComponentActivity() {
         saveSettingsButton.setOnClickListener { saveSettings(showConfirmation = true) }
         addFolderButton.setOnClickListener { beginAddingFolder() }
         passwordVisibilityButton.setOnClickListener { togglePasswordVisibility() }
+        showAllAddressesButton.setOnClickListener { toggleAllAddresses() }
         requestNotificationPermissionIfNeeded()
     }
 
@@ -119,6 +123,8 @@ class MainActivity : ComponentActivity() {
         anonymousAccessCheckbox = findViewById(R.id.anonymousAccessCheckbox)
         statusText = findViewById(R.id.statusText)
         ipAddressesText = findViewById(R.id.ipAddressesText)
+        showAllAddressesButton = findViewById(R.id.showAllAddressesButton)
+        allAddressesText = findViewById(R.id.allAddressesText)
         startStopButton = findViewById(R.id.startStopButton)
         saveSettingsButton = findViewById(R.id.saveSettingsButton)
         addFolderButton = findViewById(R.id.addFolderButton)
@@ -204,33 +210,48 @@ class MainActivity : ComponentActivity() {
     private fun refreshNetworkAddresses() {
         val addresses = try {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-                .filter { it.isUp && !it.isLoopback }
+                .filter { it.isUp }
                 .flatMap { network ->
                     network.inetAddresses.toList()
-                        .filter { !it.isLoopbackAddress && !it.isAnyLocalAddress }
-                        .mapNotNull { address ->
-                            val host = address.hostAddress ?: return@mapNotNull null
-                            val formatted = if (address is Inet6Address) {
-                                "[${host.replace("%", "%25")}]"
-                            } else {
-                                host
-                            }
-                            formatted to network.displayName
-                        }
+                        .filter { !it.isAnyLocalAddress && !it.isMulticastAddress }
+                        .map { address -> NetworkAddressCandidate(network.name, address) }
                 }
-                .distinct()
-                .sortedBy { it.first }
+                .distinctBy { it.interfaceName to it.address }
         } catch (error: Exception) {
             ipAddressesText.text = "Unable to enumerate network addresses: ${error.message ?: "unknown error"}"
+            allAddressesText.text = ipAddressesText.text
+            showAllAddressesButton.isEnabled = false
             return
         }
         val port = portInput.text?.toString()?.takeIf(String::isNotBlank) ?: "2121"
-        ipAddressesText.text = if (addresses.isEmpty()) {
-            "No usable network addresses found. Connect to Wi-Fi or enable the phone hotspot."
+        val primary = PrimaryNetworkAddressSelector.select(addresses)
+        ipAddressesText.text = if (primary == null) {
+            "No usable IPv4 address found. Connect to Wi-Fi or enable the phone hotspot."
         } else {
-            addresses.joinToString("\n") { (address, interfaceName) ->
-                "ftp://$address:$port  ($interfaceName)"
+            "ftp://${formatAddressForUrl(primary.address)}:$port"
+        }
+        allAddressesText.text = addresses
+            .sortedWith(
+                compareBy<NetworkAddressCandidate> { it.interfaceName.lowercase(Locale.ROOT) }
+                    .thenBy { it.address.hostAddress.orEmpty() }
+            )
+            .joinToString("\n") { candidate ->
+                "ftp://${formatAddressForUrl(candidate.address)}:$port  (${candidate.interfaceName})"
             }
+        showAllAddressesButton.isEnabled = addresses.isNotEmpty()
+    }
+
+    private fun formatAddressForUrl(address: java.net.InetAddress): String {
+        val host = address.hostAddress.orEmpty()
+        return if (address is Inet6Address) "[${host.replace("%", "%25")}]" else host
+    }
+
+    private fun toggleAllAddresses() {
+        allAddressesText.visibility = if (allAddressesText.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        showAllAddressesButton.text = if (allAddressesText.visibility == View.VISIBLE) {
+            "Hide all addresses"
+        } else {
+            "Show all addresses"
         }
     }
 

@@ -11,7 +11,7 @@ An open-source Android FTP server that exposes multiple shared folders as named 
 - Configure the FTP port (default `2121`), passive port range, username, and password (both default to `ftp`).
 - Optionally allow anonymous FTP logins using username `anonymous` and a blank password; this is disabled by default.
 - Start/stop from the app or the persistent foreground-service notification. A partial wake lock is held while the server runs.
-- Displays non-loopback IP addresses for active network interfaces, including Wi-Fi and a phone hotspot.
+- Displays one preferred IPv4 FTP URL, prioritizing private Wi-Fi and then hotspot/Ethernet; **Show all addresses** expands the other active interface addresses, including IPv6. The FTP listener binds to `0.0.0.0` so it accepts connections on every interface.
 - Uses passive FTP, UTF-8 control/data listings, buffered transfers, SAF directory-listing caching, and supports FTP rename/delete operations when the selected document provider implements the corresponding SAF operations.
 - Release builds use R8 and resource shrinking.
 
